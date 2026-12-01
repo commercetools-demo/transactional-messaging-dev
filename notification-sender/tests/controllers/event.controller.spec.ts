@@ -5,6 +5,7 @@ import { getOrderById } from '../../src/ctp/order';
 import { getCustomerById } from '../../src/ctp/customer';
 import { logger } from '../../src/utils/logger.utils';
 import { loadMappings } from '../../src/mappings/mapping-store';
+import { loadTemplate } from '../../src/templates/template-store';
 import { getProviders } from '../../src/providers';
 import { DeliveryError } from '../../src/providers/types';
 
@@ -21,6 +22,7 @@ jest.mock('../../src/ctp/customer', () => ({
   generatePasswordResetToken: jest.fn(),
 }));
 jest.mock('../../src/mappings/mapping-store', () => ({ loadMappings: jest.fn() }));
+jest.mock('../../src/templates/template-store', () => ({ loadTemplate: jest.fn() }));
 jest.mock('../../src/utils/localization.utils', () => ({
   loadAdditionalLocalizations: jest.fn(() => Promise.resolve(undefined)),
   formatLocalizedString: jest.fn(),
@@ -29,7 +31,6 @@ jest.mock('../../src/providers', () => ({ getProviders: jest.fn() }));
 
 const emailSend = jest.fn();
 const smsSend = jest.fn();
-const smsFetch = jest.fn();
 
 const order = {
   id: 'order-1',
@@ -43,26 +44,56 @@ const order = {
 
 const post = (message: unknown) => request(app).post('/notificationSender').send(pubSubBody(message));
 
+const EMAIL_MAPPING_KEY = 'order-confirmation-email';
+const EMAIL_MAPPING = {
+  schemaVersion: 3,
+  notification: 'order-confirmation',
+  channel: 'email',
+  enabled: true,
+  templateKey: 'email-template',
+};
+const SMS_MAPPING = {
+  schemaVersion: 3,
+  notification: 'order-confirmation',
+  channel: 'sms',
+  enabled: true,
+  templateKey: 'sms-template',
+};
+const loaded = (...entries: Array<[string, unknown]>) => ({ mappings: new Map(entries), outdated: new Set() });
+const TEMPLATES: Record<string, unknown> = {
+  'email-template': {
+    schemaVersion: 1,
+    channel: 'email',
+    name: 'Order confirmation',
+    notification: 'order-confirmation',
+    subject: 'Order {{orderNumber}}',
+    mjml: '',
+    html: '<p>Order {{orderNumber}}</p>',
+  },
+  'sms-template': {
+    schemaVersion: 1,
+    channel: 'sms',
+    name: 'Order SMS',
+    notification: 'order-confirmation',
+    text: 'Order {{orderNumber}}',
+  },
+};
+
 describe('POST /notificationSender', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     emailSend.mockResolvedValue(undefined);
     smsSend.mockResolvedValue({ sid: 'SM1' });
-    smsFetch.mockResolvedValue('Order {{orderNumber}}');
-    (getProviders as jest.Mock).mockReturnValue({
-      email: { send: emailSend },
-      sms: { send: smsSend },
-      smsTemplates: { fetch: smsFetch },
-    });
-    (loadMappings as jest.Mock).mockResolvedValue(new Map());
+    (getProviders as jest.Mock).mockReturnValue({ email: { send: emailSend }, sms: { send: smsSend } });
+    (loadMappings as jest.Mock).mockResolvedValue(loaded([EMAIL_MAPPING_KEY, EMAIL_MAPPING]));
+    (loadTemplate as jest.Mock).mockImplementation(async (key: string) => ({ status: 'found', template: TEMPLATES[key] }));
     process.env.CTP_CLIENT_ID = 'connector-client';
     process.env.SENDER_EMAIL_ADDRESS = 'shop@example.com';
     process.env.SENDGRID_API_KEY = 'SG.test';
-    process.env.ORDER_CONFIRMATION_TEMPLATE_ID = 'd-order-confirmation';
     process.env.DEFAULT_LOCALE = 'en-US';
   });
 
-  it('acknowledges with 204 after sending the email confirmation via the legacy template', async () => {
+  it('acknowledges with 204 after sending the email confirmation via its mapping', async () => {
     (getOrderById as jest.Mock).mockResolvedValue(order);
 
     const response = await post(baseMessage());
@@ -72,8 +103,8 @@ describe('POST /notificationSender', () => {
     expect(emailSend).toHaveBeenCalledWith(
       expect.objectContaining({
         to: ['jane@example.com'],
-        templateId: 'd-order-confirmation',
-        data: expect.objectContaining({ orderNumber: '1001' }),
+        subject: 'Order 1001',
+        html: '<p>Order 1001</p>',
       })
     );
   });
@@ -81,12 +112,7 @@ describe('POST /notificationSender', () => {
   it('sends the SMS too when a merchant SMS template is enabled', async () => {
     (getOrderById as jest.Mock).mockResolvedValue(order);
     (loadMappings as jest.Mock).mockResolvedValue(
-      new Map([
-        [
-          'order-confirmation-sms',
-          { schemaVersion: 2, notification: 'order-confirmation', channel: 'sms', enabled: true, templateId: 'd-0123456789abcdef0123456789abcdef' },
-        ],
-      ])
+      loaded([EMAIL_MAPPING_KEY, EMAIL_MAPPING], ['order-confirmation-sms', SMS_MAPPING])
     );
 
     const response = await post(baseMessage());
@@ -148,12 +174,7 @@ describe('POST /notificationSender', () => {
   it('returns 204 when SMS succeeded even though email failed transiently', async () => {
     (getOrderById as jest.Mock).mockResolvedValue(order);
     (loadMappings as jest.Mock).mockResolvedValue(
-      new Map([
-        [
-          'order-confirmation-sms',
-          { schemaVersion: 2, notification: 'order-confirmation', channel: 'sms', enabled: true, templateId: 'd-0123456789abcdef0123456789abcdef' },
-        ],
-      ])
+      loaded([EMAIL_MAPPING_KEY, EMAIL_MAPPING], ['order-confirmation-sms', SMS_MAPPING])
     );
     emailSend.mockRejectedValueOnce(new DeliveryError('SendGrid responded 503', 'transient', 'sendgrid', 503));
     expect((await post(baseMessage())).status).toBe(204);

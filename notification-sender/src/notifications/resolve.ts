@@ -1,28 +1,29 @@
-import type { NotificationKey } from './keys';
+import type { Channel, NotificationKey } from './keys';
 import { mappingKey, type NotificationMapping } from '../mappings/notification-mapping';
 
-export type EmailResolution =
-  | { type: 'template'; sendGridTemplateId: string }
-  | { type: 'skip'; reason: 'disabled' | 'no-template' };
+export type TemplateResolution =
+  | { type: 'template'; templateKey: string }
+  | { type: 'skip'; reason: 'disabled' | 'no-template' | 'mapping-outdated' };
 
 /**
- * Email rules (plan §7.5):
- *  Merchant template exists and enabled  → send with its SendGrid template id
- *  Merchant template exists and disabled → no email
- *  No merchant template, legacy env set  → send with the env template id (backward compatibility)
- *  Nothing configured                    → no email
+ * Which template a notification sends on a channel:
+ *  Mapping exists and enabled              → its template
+ *  Mapping exists and disabled             → nothing
+ *  Mapping from an earlier version         → nothing; it must be pointed at a template again
+ *  No mapping                              → nothing
  */
-export const resolveEmailTemplate = (
+export const resolveTemplate = (
   notification: NotificationKey,
-  templates: ReadonlyMap<string, NotificationMapping>,
-  fallbackTemplateIds: Partial<Record<NotificationKey, string>>
-): EmailResolution => {
-  const template = templates.get(mappingKey(notification, 'email'));
-  if (template) {
-    if (!template.enabled) return { type: 'skip', reason: 'disabled' };
-    return { type: 'template', sendGridTemplateId: template.templateId };
+  channel: Channel,
+  mappings: ReadonlyMap<string, NotificationMapping>,
+  outdated: ReadonlySet<string> = new Set()
+): TemplateResolution => {
+  const key = mappingKey(notification, channel);
+  const mapping = mappings.get(key);
+  if (mapping) {
+    if (!mapping.enabled) return { type: 'skip', reason: 'disabled' };
+    return { type: 'template', templateKey: mapping.templateKey };
   }
-  const legacy = fallbackTemplateIds[notification];
-  if (legacy) return { type: 'template', sendGridTemplateId: legacy };
+  if (outdated.has(key)) return { type: 'skip', reason: 'mapping-outdated' };
   return { type: 'skip', reason: 'no-template' };
 };

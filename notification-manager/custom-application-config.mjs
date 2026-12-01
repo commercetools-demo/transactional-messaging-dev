@@ -39,7 +39,9 @@ const config = {
   },
   headers: {
     csp: {
+      // The application calls only the commercetools APIs, which the Merchant Center allows already.
       'connect-src': [],
+      // The template preview compiles Handlebars in the browser, which needs eval.
       'script-src': ["'unsafe-inline'", "'unsafe-eval'"],
     },
   },

@@ -32,20 +32,21 @@ describe('SendGrid email provider', () => {
     jest.clearAllMocks();
   });
 
-  it('sends the template, recipients, dynamic data and string custom arguments', async () => {
+  it('sends the rendered subject and HTML, the recipients and string custom arguments', async () => {
     mockSend.mockResolvedValue([{ statusCode: 202 }, {}]);
 
     await provider().send({
       to: ['jane@example.com'],
-      templateId: 'd-template',
-      data: { orderNumber: '1001' },
+      subject: 'Order 1001',
+      html: '<p>Hi</p>',
       correlation,
     });
 
     expect(mockSend).toHaveBeenCalledWith({
       from: 'shop@example.com',
-      templateId: 'd-template',
-      personalizations: [{ to: ['jane@example.com'], dynamicTemplateData: { orderNumber: '1001' } }],
+      subject: 'Order 1001',
+      html: '<p>Hi</p>',
+      personalizations: [{ to: ['jane@example.com'] }],
       customArgs: {
         ct_message_id: 'msg-1',
         ct_resource_id: 'order-1',
@@ -64,7 +65,7 @@ describe('SendGrid email provider', () => {
 
   it('classifies a 400 as permanent', async () => {
     mockSend.mockRejectedValue(Object.assign(new Error('bad request'), { code: 400 }));
-    await expect(provider().send({ to: ['a@example.com'], templateId: 't', data: {}, correlation })).rejects.toMatchObject({
+    await expect(provider().send({ to: ['a@example.com'], subject: 'S', html: '<p/>', correlation })).rejects.toMatchObject({
       kind: 'permanent',
       providerCode: 400,
     });
@@ -72,18 +73,18 @@ describe('SendGrid email provider', () => {
 
   it('classifies a 429 and a 503 as transient', async () => {
     mockSend.mockRejectedValueOnce(Object.assign(new Error('rate'), { code: 429 }));
-    await expect(provider().send({ to: ['a@example.com'], templateId: 't', data: {}, correlation })).rejects.toMatchObject({
+    await expect(provider().send({ to: ['a@example.com'], subject: 'S', html: '<p/>', correlation })).rejects.toMatchObject({
       kind: 'transient',
     });
     mockSend.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 503 }));
-    await expect(provider().send({ to: ['a@example.com'], templateId: 't', data: {}, correlation })).rejects.toMatchObject({
+    await expect(provider().send({ to: ['a@example.com'], subject: 'S', html: '<p/>', correlation })).rejects.toMatchObject({
       kind: 'transient',
     });
   });
 
   it('treats a network error without a status as transient', async () => {
     mockSend.mockRejectedValue(new Error('socket hang up'));
-    await expect(provider().send({ to: ['a@example.com'], templateId: 't', data: {}, correlation })).rejects.toMatchObject({
+    await expect(provider().send({ to: ['a@example.com'], subject: 'S', html: '<p/>', correlation })).rejects.toMatchObject({
       kind: 'transient',
       provider: 'sendgrid',
     });
@@ -92,7 +93,7 @@ describe('SendGrid email provider', () => {
   it('times out as a transient error', async () => {
     mockSend.mockReturnValue(new Promise(() => undefined));
     const error = await provider('global', 10)
-      .send({ to: ['a@example.com'], templateId: 't', data: {}, correlation })
+      .send({ to: ['a@example.com'], subject: 'S', html: '<p/>', correlation })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DeliveryError);
     expect(error).toMatchObject({ kind: 'transient' });
@@ -103,7 +104,7 @@ describe('SendGrid email provider', () => {
       Object.assign(new Error('jane@example.com rejected'), { code: 400, response: { body: { to: 'jane@example.com' } } })
     );
     const error = (await provider()
-      .send({ to: ['jane@example.com'], templateId: 't', data: {}, correlation })
+      .send({ to: ['jane@example.com'], subject: 'S', html: '<p/>', correlation })
       .catch((e: unknown) => e)) as Error;
     expect(error.message).not.toContain('jane@example.com');
   });

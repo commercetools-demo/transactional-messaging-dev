@@ -1,12 +1,12 @@
 import { readChannelConfiguration } from '../utils/config.utils';
+import { createResendEmailProvider } from './resend.email-provider';
 import { createSendGridEmailProvider } from './sendgrid.email-provider';
-import { createSendGridSmsTemplateSource } from './sendgrid.sms-templates';
 import { createTwilioSmsProvider } from './twilio.sms-provider';
-import type { EmailProvider, SmsProvider, SmsTemplateSource } from './types';
+import type { EmailProvider, SmsProvider } from './types';
 
-export type Providers = { email?: EmailProvider; sms?: SmsProvider; smsTemplates?: SmsTemplateSource };
+export type Providers = { email?: EmailProvider; sms?: SmsProvider };
 
-/** Per-call budget for each provider (plan §6.4): the event must be acknowledged within about 10 seconds. */
+/** Per-call budget for each provider: the event must be acknowledged within about 10 seconds. */
 const PROVIDER_TIMEOUT_MS = 4000;
 
 let cached: Providers | undefined;
@@ -16,18 +16,23 @@ export const getProviders = (): Providers => {
   if (cached) return cached;
   const configuration = readChannelConfiguration();
   const providers: Providers = {};
-  if (configuration.email) {
+  const email = configuration.email;
+  if (email?.provider === 'resend') {
+    providers.email = createResendEmailProvider({
+      apiKey: email.apiKey,
+      from: email.from,
+      timeoutMs: PROVIDER_TIMEOUT_MS,
+    });
+  } else if (email) {
     providers.email = createSendGridEmailProvider({
-      apiKey: configuration.email.apiKey,
-      from: configuration.email.from,
-      dataResidency: configuration.email.dataResidency,
+      apiKey: email.apiKey,
+      from: email.from,
+      dataResidency: email.dataResidency,
       timeoutMs: PROVIDER_TIMEOUT_MS,
     });
   }
   if (configuration.sms) {
-    const { templates, ...twilio } = configuration.sms;
-    providers.sms = createTwilioSmsProvider({ ...twilio, timeoutMs: PROVIDER_TIMEOUT_MS });
-    providers.smsTemplates = createSendGridSmsTemplateSource({ ...templates, timeoutMs: PROVIDER_TIMEOUT_MS });
+    providers.sms = createTwilioSmsProvider({ ...configuration.sms, timeoutMs: PROVIDER_TIMEOUT_MS });
   }
   cached = providers;
   return providers;

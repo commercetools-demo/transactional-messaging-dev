@@ -1,12 +1,15 @@
-import Handlebars from 'handlebars';
 import type { NotificationKey } from '../shared/notifications/keys';
+import {
+  renderEmailHtml,
+  renderSubject as renderSharedSubject,
+  templateDataOf,
+} from '../shared/notifications/render-email';
 import { buildSampleData } from '../shared/notifications/samples';
 import { renderSms } from '../shared/sms/render-sms';
 import type { Localizations } from '../types';
 import { sampleMessages } from './variables';
 
-// Isolated instance with HTML escaping on, like the SendGrid template engine.
-const hbs = Handlebars.create();
+// Rendering uses the connector's own renderer (shared/notifications/render-email), so the preview shows what is sent.
 
 export type Preview = {
   /** The rendered text, or undefined when the source could not be rendered. */
@@ -22,10 +25,10 @@ export const previewData = (
   locale: string
 ): Record<string, unknown> => {
   const { templateData } = buildSampleData(notification, locale);
-  return {
-    messages: sampleMessages(notification, localizations, locale),
-    ...templateData,
-  };
+  return templateDataOf(
+    templateData,
+    sampleMessages(notification, localizations, locale)
+  );
 };
 
 type MjmlCompiler = (
@@ -42,13 +45,13 @@ export const renderHandlebars = (
   data: Record<string, unknown>
 ): Preview => {
   try {
-    return { output: hbs.compile(source)(data), errors: [] };
+    return { output: renderEmailHtml(source, data), errors: [] };
   } catch (error) {
     return { errors: [(error as Error).message] };
   }
 };
 
-/** MJML to HTML, with the author's variables left in place. This is what is stored in SendGrid. */
+/** MJML to HTML, with the author's variables left in place. This is what is stored and sent. */
 export const compileMjml = (
   compile: MjmlCompiler,
   source: string
@@ -86,13 +89,13 @@ export const renderSmsPreview = (
   }
 };
 
-/** Renders a subject line, which is Handlebars without HTML. */
+/** Renders a subject line as the connector does. Returns the source unchanged while it does not compile. */
 export const renderSubject = (
   source: string,
   data: Record<string, unknown>
 ): string => {
   try {
-    return Handlebars.create().compile(source, { noEscape: true })(data);
+    return renderSharedSubject(source, data);
   } catch {
     return source;
   }

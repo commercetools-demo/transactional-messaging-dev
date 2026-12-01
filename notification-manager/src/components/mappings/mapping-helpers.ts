@@ -8,24 +8,23 @@ import {
 import {
   parseNotificationMapping,
   mappingKey,
-  TEMPLATE_ID_PATTERN,
   type NotificationMapping,
 } from '../../shared/mappings/notification-mapping';
 import messages from './messages';
 
-export type ErrorCode = 'required' | 'invalidSendGridId' | 'duplicate';
+export type ErrorCode = 'required' | 'duplicate';
 
 export type MappingFormValues = {
   notification: NotificationKey | '';
   channel: Channel;
   enabled: boolean;
-  /** SendGrid dynamic template ID, for both email and SMS (SMS texts are SendGrid templates too). */
-  templateId: string;
+  /** Key of the template Custom Object. */
+  templateKey: string;
 };
 
 export type MappingFormErrors = {
   notification?: ErrorCode;
-  templateId?: ErrorCode;
+  templateKey?: ErrorCode;
 };
 
 export const NOTIFICATION_LABELS: Record<NotificationKey, MessageDescriptor> = {
@@ -39,7 +38,6 @@ export const NOTIFICATION_LABELS: Record<NotificationKey, MessageDescriptor> = {
 
 export const ERROR_MESSAGES: Record<ErrorCode, MessageDescriptor> = {
   required: messages.error_required,
-  invalidSendGridId: messages.error_invalidSendGridId,
   duplicate: messages.error_duplicate,
 };
 
@@ -47,11 +45,11 @@ export const emptyFormValues = (): MappingFormValues => ({
   notification: '',
   channel: 'email',
   enabled: false,
-  templateId: '',
+  templateKey: '',
 });
 
 export const hasFormErrors = (errors: MappingFormErrors): boolean =>
-  Boolean(errors.notification || errors.templateId);
+  Boolean(errors.notification || errors.templateKey);
 
 /** Validates the form. `existingKeys` is only passed when creating, to block overwriting an existing mapping. */
 export const validateMappingForm = (
@@ -68,10 +66,7 @@ export const validateMappingForm = (
     errors.notification = 'duplicate';
   }
 
-  const id = values.templateId.trim();
-  if (!id) errors.templateId = 'required';
-  else if (!TEMPLATE_ID_PATTERN.test(id))
-    errors.templateId = 'invalidSendGridId';
+  if (!values.templateKey.trim()) errors.templateKey = 'required';
   return errors;
 };
 
@@ -84,11 +79,11 @@ export const buildMappingValue = (
 ): NotificationMapping => {
   if (!values.notification) throw new Error('A notification must be selected.');
   const parsed = parseNotificationMapping({
-    schemaVersion: 2,
+    schemaVersion: 3,
     notification: values.notification,
     channel: values.channel,
     enabled: values.enabled,
-    templateId: values.templateId.trim(),
+    templateKey: values.templateKey.trim(),
   });
   if (!parsed)
     throw new Error('The mapping does not match the connector schema.');

@@ -1,4 +1,4 @@
-import { type FC, useCallback } from 'react';
+import { type FC } from 'react';
 import { useIntl } from 'react-intl';
 import { Route, Switch, useHistory, useRouteMatch } from 'react-router-dom';
 import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
@@ -22,14 +22,14 @@ import {
 } from '../../shared/notifications/keys';
 import {
   MAPPINGS_CONTAINER,
+  isOutdatedMapping,
   parseNotificationMapping,
   mappingKey,
   type NotificationMapping,
 } from '../../shared/mappings/notification-mapping';
 import { PERMISSIONS } from '../../constants';
 import { useCustomObjectsFetcher } from '../../hooks/use-custom-object-connector/use-custom-object-connector';
-import { useAsync } from '../../hooks/use-template-api/use-async';
-import { useTemplateApi } from '../../hooks/use-template-api/use-template-api';
+import { useTemplates } from '../../hooks/use-templates';
 import { getErrorMessage } from '../../helpers';
 import messages from './messages';
 import MappingCreate from './mapping-create';
@@ -40,6 +40,8 @@ type Row = {
   id: string;
   objectKey: string;
   mapping?: NotificationMapping;
+  /** Written by an earlier version: it pointed to a SendGrid template. */
+  outdated: boolean;
   lastModifiedAt: string;
 };
 
@@ -59,19 +61,9 @@ const MappingList: FC = () => {
       limit: 500,
     });
 
-  // Names are a convenience: without the template service the list shows the template IDs.
-  const service = useTemplateApi();
-  const api = service.status === 'ready' ? service.api : undefined;
-  const loadTemplates = useCallback(
-    () => (api ? api.list() : Promise.resolve([])),
-    [api]
-  );
-  const [templates] = useAsync(api ? loadTemplates : undefined);
+  const { templates } = useTemplates();
   const templateNames = new Map(
-    (templates.status === 'ready' ? templates.data : []).map((template) => [
-      template.id,
-      template.name,
-    ])
+    templates.map(({ key, template }) => [key, template.name])
   );
 
   const rows: Row[] = (customObjectsPaginatedResult?.results ?? []).map(
@@ -79,6 +71,7 @@ const MappingList: FC = () => {
       id: object.id,
       objectKey: object.key,
       mapping: parseNotificationMapping(object.value),
+      outdated: isOutdatedMapping(object.value),
       lastModifiedAt: object.lastModifiedAt,
     })
   );
@@ -89,7 +82,10 @@ const MappingList: FC = () => {
   );
 
   const statusOf = (row: Row) => {
-    if (!row.mapping) return intl.formatMessage(messages.statusInvalid);
+    if (!row.mapping)
+      return intl.formatMessage(
+        row.outdated ? messages.statusOutdated : messages.statusInvalid
+      );
     return row.mapping.enabled
       ? intl.formatMessage(messages.statusEnabled)
       : intl.formatMessage(messages.statusDisabled);
@@ -97,7 +93,12 @@ const MappingList: FC = () => {
 
   const detailsOf = (row: Row) => {
     if (!row.mapping) return NO_VALUE_FALLBACK;
-    return templateNames.get(row.mapping.templateId) ?? row.mapping.templateId;
+    return (
+      templateNames.get(row.mapping.templateKey) ??
+      intl.formatMessage(messages.templateNotFound, {
+        id: row.mapping.templateKey,
+      })
+    );
   };
 
   const columns: DataTableColumnItem<Row>[] = [

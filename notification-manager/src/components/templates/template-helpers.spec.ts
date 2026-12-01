@@ -1,14 +1,15 @@
 import {
-  buildTemplateInput,
+  buildTemplateValue,
   emptyFormValues,
   hasFormErrors,
-  mappedTemplateIds,
+  mappedTemplateKeys,
   NAME_MAX_LENGTH,
   validateTemplateForm,
   type TemplateFormValues,
 } from './template-helpers';
+import { parseNotificationTemplate } from '../../shared/templates/notification-template';
 
-const email: TemplateFormValues = {
+const email: TemplateFormValues & { channel: 'email' | 'sms' } = {
   name: 'Order confirmation',
   channel: 'email',
   notification: 'order-confirmation',
@@ -80,40 +81,94 @@ describe('validateTemplateForm', () => {
   });
 });
 
-describe('buildTemplateInput', () => {
-  it('sends compiled HTML for email', () => {
-    expect(buildTemplateInput({ ...email, name: ' A ' }, '<html/>')).toEqual({
-      channel: 'email',
-      name: 'A',
-      subject: 'Order {{orderNumber}}',
-      html: '<html/>',
-      text: '',
-    });
+describe('parts in validateTemplateForm', () => {
+  const part = { ...email, channel: 'part' as const, subject: '' };
+  const parts = new Map([['footer', '<mj-section></mj-section>']]);
+
+  it('does not require a subject for a part', () => {
+    expect(
+      hasFormErrors(
+        validateTemplateForm({ ...part, content: '<mj-section/>' }, parts)
+      )
+    ).toBe(false);
   });
 
-  it('sends the text for SMS', () => {
+  it('rejects an include of a missing part, for emails and parts', () => {
+    const content = '<mj-include path="nope.mjml" />';
+    expect(validateTemplateForm({ ...email, content }, parts)).toMatchObject({
+      content: 'invalidTemplate',
+      detail: 'There is no part "nope".',
+    });
+    expect(validateTemplateForm({ ...part, content }, parts).content).toBe(
+      'invalidTemplate'
+    );
     expect(
-      buildTemplateInput({ ...email, channel: 'sms', content: 'Hi' }, '')
-    ).toMatchObject({ channel: 'sms', text: 'Hi', html: '', subject: '' });
+      validateTemplateForm(
+        { ...email, content: '<mj-include path="footer.mjml" />' },
+        parts
+      ).content
+    ).toBeUndefined();
+  });
+
+  it('rejects a part that includes itself', () => {
+    expect(
+      validateTemplateForm(
+        { ...part, content: '<mj-include path="self.mjml" />' },
+        parts,
+        'self'
+      ).content
+    ).toBe('invalidTemplate');
   });
 });
 
-describe('mappedTemplateIds', () => {
-  it('collects the SendGrid IDs of valid mappings and ignores invalid objects', () => {
-    const id = `d-${'a'.repeat(32)}`;
-    const ids = mappedTemplateIds([
+describe('buildTemplateValue', () => {
+  it('stores the subject, the MJML and the compiled HTML for email', () => {
+    expect(buildTemplateValue({ ...email, name: ' A ' }, '<html/>')).toEqual({
+      schemaVersion: 1,
+      channel: 'email',
+      name: 'A',
+      notification: 'order-confirmation',
+      subject: 'Order {{orderNumber}}',
+      mjml: '<mjml></mjml>',
+      html: '<html/>',
+    });
+  });
+
+  it('stores the text for SMS, and the connector parser accepts both', () => {
+    const sms = buildTemplateValue(
+      { ...email, channel: 'sms', content: 'Hi' },
+      ''
+    );
+    expect(sms).toEqual({
+      schemaVersion: 1,
+      channel: 'sms',
+      name: 'Order confirmation',
+      notification: 'order-confirmation',
+      text: 'Hi',
+    });
+    expect(parseNotificationTemplate(sms)).toEqual(sms);
+    expect(
+      parseNotificationTemplate(buildTemplateValue(email, '<html/>'))
+    ).toBeDefined();
+  });
+});
+
+describe('mappedTemplateKeys', () => {
+  it('collects the template keys of valid mappings and ignores invalid objects', () => {
+    const key = 'template-1';
+    const keys = mappedTemplateKeys([
       {
         value: {
-          schemaVersion: 2,
+          schemaVersion: 3,
           notification: 'order-confirmation',
           channel: 'email',
           enabled: true,
-          templateId: id,
+          templateKey: key,
         },
       },
       { value: { nonsense: true } },
       { value: undefined },
     ]);
-    expect([...ids]).toEqual([id]);
+    expect([...keys]).toEqual([key]);
   });
 });

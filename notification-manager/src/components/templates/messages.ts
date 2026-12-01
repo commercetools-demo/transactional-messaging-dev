@@ -9,7 +9,7 @@ export default defineMessages({
   subTitle: {
     id: 'Templates.subTitle',
     defaultMessage:
-      'Write the emails and SMS that notifications send. Templates live in SendGrid; map them to notifications under Mappings.',
+      'Write the emails and SMS that notifications send, and reusable parts. Templates are stored in this Project; choose which one each notification sends under Mappings.',
     description: 'Subtitle of the templates list',
   },
   addButton: {
@@ -57,11 +57,83 @@ export default defineMessages({
     defaultMessage: 'SMS',
     description: 'Template type',
   },
-  createdInSendGrid: {
-    id: 'Templates.createdInSendGrid',
-    defaultMessage: 'Created in SendGrid',
+  typePart: {
+    id: 'Templates.typePart',
+    defaultMessage: 'Part',
     description:
-      'Shown instead of a notification for templates not written here',
+      'Template type: a reusable MJML block included by other templates',
+  },
+  subjectPartHint: {
+    id: 'Templates.subjectPartHint',
+    defaultMessage:
+      'A part has no subject. The template that includes it does.',
+    description: 'Hint under the disabled subject of a part',
+  },
+  partIncludeHint: {
+    id: 'Templates.partIncludeHint',
+    defaultMessage: 'Templates include this part with {tag}',
+    description: 'Shows the mj-include tag for the part being edited',
+  },
+  partPlaceholder: {
+    id: 'Templates.partPlaceholder',
+    defaultMessage: 'Insert a part…',
+    description: 'Placeholder of the part picker',
+  },
+  partPickerEmpty: {
+    id: 'Templates.partPickerEmpty',
+    defaultMessage: 'No parts for this notification',
+    description:
+      'Placeholder of the part picker when there is nothing to insert',
+  },
+  partLabel: {
+    id: 'Templates.partLabel',
+    defaultMessage: 'Insert a part at the cursor',
+    description: 'Accessible label of the part picker',
+  },
+  partDeleteBody: {
+    id: 'Templates.partDeleteBody',
+    defaultMessage: 'The part "{name}" will be deleted. This cannot be undone.',
+    description: 'Delete dialog text for a part',
+  },
+  partDeleteBlocked: {
+    id: 'Templates.partDeleteBlocked',
+    defaultMessage:
+      '"{name}" is included by {count, plural, one {# template or part} other {# templates or parts}}. Remove the mj-include from them first.',
+    description: 'Shown when a part in use cannot be deleted',
+  },
+  partSaveSuccess: {
+    id: 'Templates.partSaveSuccess',
+    defaultMessage:
+      'The part was saved. {count, plural, =0 {No template uses it.} one {# template that uses it was updated.} other {# templates that use it were updated.}}',
+    description: 'Notification after saving a part',
+  },
+  partRepublishError: {
+    id: 'Templates.partRepublishError',
+    defaultMessage:
+      'The part was saved, but {count, plural, one {# template that uses it} other {# templates that use it}} could not be updated, so SendGrid still has the old version: {details}',
+    description:
+      'Notification when templates using a part could not be saved again',
+  },
+  partSaveError: {
+    id: 'Templates.partSaveError',
+    defaultMessage: 'The part could not be saved. {message}',
+    description: 'Notification',
+  },
+  templateNotFound: {
+    id: 'Templates.templateNotFound',
+    defaultMessage: 'This template does not exist.',
+    description: 'Shown when a template URL points to nothing',
+  },
+  partNotFound: {
+    id: 'Templates.partNotFound',
+    defaultMessage: 'This part does not exist.',
+    description: 'Shown when a part URL points to nothing',
+  },
+  partUsageNotice: {
+    id: 'Templates.partUsageNotice',
+    defaultMessage:
+      '{count, plural, one {# template uses} other {# templates use}} this part. Saving updates {count, plural, one {it} other {them}} in SendGrid too.',
+    description: 'Shown above a part that templates include',
   },
   edit: {
     id: 'Templates.edit',
@@ -95,8 +167,7 @@ export default defineMessages({
   },
   deleteBody: {
     id: 'Templates.deleteBody',
-    defaultMessage:
-      '"{name}" will be removed from SendGrid. This cannot be undone.',
+    defaultMessage: '"{name}" will be deleted. This cannot be undone.',
     description: 'Delete dialog text',
   },
   deleteBlocked: {
@@ -125,33 +196,10 @@ export default defineMessages({
     defaultMessage: 'The template could not be saved. {message}',
     description: 'Notification',
   },
-  sourceSaveError: {
-    id: 'Templates.sourceSaveError',
-    defaultMessage:
-      'The template was saved to SendGrid, but its editable source could not be stored. {message}',
-    description: 'Notification',
-  },
-  loadError: {
-    id: 'Templates.loadError',
-    defaultMessage: 'The templates could not be loaded. {message}',
-    description: 'Error message',
-  },
-  serviceMissing: {
-    id: 'Templates.serviceMissing',
-    defaultMessage:
-      'The template service is not registered for this project. Deploy the template-api connector (see its README), then reload.',
-    description: 'Shown when the service URL custom object is missing',
-  },
   readOnlyNotice: {
     id: 'Templates.readOnlyNotice',
     defaultMessage: 'You can view templates but not change them.',
     description: 'Shown to users without the manage permission',
-  },
-  externalNotice: {
-    id: 'Templates.externalNotice',
-    defaultMessage:
-      'This template was created in SendGrid, so its source is not available here. Edit it in SendGrid, or create a new template here.',
-    description: 'Shown for templates without a stored source',
   },
   createTitle: {
     id: 'Templates.createTitle',

@@ -11,8 +11,10 @@ import { Alert, LoadingSpinner, Stack } from '@commercetools/nimbus';
 import { PERMISSIONS } from '../../constants';
 import {
   MAPPINGS_CONTAINER,
+  isOutdatedMapping,
   parseNotificationMapping,
 } from '../../shared/mappings/notification-mapping';
+import type { Channel, NotificationKey } from '../../shared/notifications/keys';
 import {
   useCustomObjectDeleter,
   useCustomObjectFetcher,
@@ -64,7 +66,17 @@ const MappingEdit: FC<Props> = ({ onClose }) => {
       text,
     });
 
-  if (!mapping) {
+  // A mapping from an earlier version pointed to a SendGrid template: keep its settings, pick a template again.
+  const outdated =
+    !mapping && isOutdatedMapping(customObject.value)
+      ? (customObject.value as {
+          notification: NotificationKey;
+          channel: Channel;
+          enabled?: unknown;
+        })
+      : undefined;
+
+  if (!mapping && !outdated) {
     return (
       <Stack direction="column" gap="400">
         <Alert.Root colorPalette="critical">
@@ -76,12 +88,19 @@ const MappingEdit: FC<Props> = ({ onClose }) => {
     );
   }
 
-  const initialValues: MappingFormValues = {
-    notification: mapping.notification,
-    channel: mapping.channel,
-    enabled: mapping.enabled,
-    templateId: mapping.templateId,
-  };
+  const initialValues: MappingFormValues = mapping
+    ? {
+        notification: mapping.notification,
+        channel: mapping.channel,
+        enabled: mapping.enabled,
+        templateKey: mapping.templateKey,
+      }
+    : {
+        notification: outdated?.notification ?? '',
+        channel: outdated?.channel ?? 'email',
+        enabled: outdated?.enabled === true,
+        templateKey: '',
+      };
 
   const handleSubmit = async (values: MappingFormValues) => {
     const value = buildMappingValue(values);
@@ -145,6 +164,9 @@ const MappingEdit: FC<Props> = ({ onClose }) => {
       onSubmit={handleSubmit}
       onDelete={handleDelete}
       onClose={onClose}
+      notice={
+        outdated ? intl.formatMessage(messages.outdatedMapping) : undefined
+      }
     />
   );
 };

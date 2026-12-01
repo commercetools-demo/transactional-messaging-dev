@@ -7,7 +7,7 @@ import {
   type MappingFormValues,
 } from './mapping-helpers';
 
-const TEMPLATE_ID = 'd-0123456789abcdef0123456789abcdef';
+const TEMPLATE_KEY = '7b0c2f6e-2d8a-4c1e-9f3b-5a6d7e8f9a0b';
 
 const values = (
   overrides: Partial<MappingFormValues> = {}
@@ -16,7 +16,7 @@ const values = (
   notification: 'order-confirmation',
   channel: 'email',
   enabled: true,
-  templateId: TEMPLATE_ID,
+  templateKey: TEMPLATE_KEY,
   ...overrides,
 });
 
@@ -34,11 +34,8 @@ describe('validateMappingForm', () => {
     );
   });
 
-  it('rejects an invalid or empty template ID', () => {
-    expect(validateMappingForm(values({ templateId: 'x' })).templateId).toBe(
-      'invalidSendGridId'
-    );
-    expect(validateMappingForm(values({ templateId: '  ' })).templateId).toBe(
+  it('requires a template', () => {
+    expect(validateMappingForm(values({ templateKey: '  ' })).templateKey).toBe(
       'required'
     );
   });
@@ -61,20 +58,21 @@ describe('buildMappingValue', () => {
     (channel) => {
       const value = buildMappingValue(values({ channel }));
       expect(value).toEqual({
-        schemaVersion: 2,
+        schemaVersion: 3,
         notification: 'order-confirmation',
         channel,
         enabled: true,
-        templateId: TEMPLATE_ID,
+        templateKey: TEMPLATE_KEY,
       });
       expect(parseNotificationMapping(value)).toEqual(value);
     }
   );
 
-  it('trims the template ID', () => {
+  it('trims the template key', () => {
     expect(
-      buildMappingValue(values({ templateId: ` ${TEMPLATE_ID} ` })).templateId
-    ).toBe(TEMPLATE_ID);
+      buildMappingValue(values({ templateKey: ` ${TEMPLATE_KEY} ` }))
+        .templateKey
+    ).toBe(TEMPLATE_KEY);
   });
 
   it('throws when no notification is selected', () => {

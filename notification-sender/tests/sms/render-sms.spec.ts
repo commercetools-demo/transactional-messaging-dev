@@ -21,6 +21,14 @@ describe('renderSms', () => {
     expect(renderSms('{{brand}}', { brand: 'Tom & Jerry' })).toBe('Tom & Jerry');
   });
 
+  it('keeps every character Handlebars would escape as it is', () => {
+    expect(renderSms('{{v}}', { v: `<b> "a" 'b' \`c\` =d &amp;` })).toBe(`<b> "a" 'b' \`c\` =d &amp;`);
+  });
+
+  it('keeps line breaks and drops other control characters', () => {
+    expect(renderSms('{{v}}', { v: 'a\r\nb\u0000c\u0007d\te' })).toBe('a\nbcd e');
+  });
+
   it('renders a missing variable as empty', () => {
     expect(renderSms('Hi {{missing}}!', {})).toBe('Hi !');
   });

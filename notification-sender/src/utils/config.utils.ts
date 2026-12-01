@@ -1,6 +1,4 @@
 import CustomError from '../errors/custom.error';
-import type { NotificationKey } from '../notifications/keys';
-import { LEGACY_EMAIL_TEMPLATE_ENV, NOTIFICATION_KEYS } from '../notifications/registry';
 
 export type Configuration = {
   projectKey: string;
@@ -13,25 +11,24 @@ export type Configuration = {
 
 export type ChannelConfiguration = {
   defaultLocale: string;
-  email?: {
-    apiKey: string;
-    from: string;
-    dataResidency: 'global' | 'eu';
-    /** Legacy SendGrid template IDs, used only when no Merchant Center template exists (D9). */
-    fallbackTemplateIds: Partial<Record<NotificationKey, string>>;
-  };
+  email?: EmailConfiguration;
   sms?: {
     accountSid: string;
     apiKeySid: string;
     apiKeySecret: string;
     messagingServiceSid?: string;
     fromNumber?: string;
-    /** Optional boolean Custom Field name; when set, SMS requires consent (plan §7.8). */
+    /** Optional boolean Custom Field name; when set, SMS requires consent. */
     consentCustomField?: string;
-    /** SMS texts are SendGrid templates, so SMS needs a SendGrid key even without the email channel. */
-    templates: { apiKey: string; dataResidency: 'global' | 'eu' };
   };
 };
+
+export const EMAIL_PROVIDERS = ['sendgrid', 'resend'] as const;
+export type EmailProviderName = (typeof EMAIL_PROVIDERS)[number];
+
+export type EmailConfiguration =
+  | { provider: 'sendgrid'; apiKey: string; from: string; dataResidency: 'global' | 'eu' }
+  | { provider: 'resend'; apiKey: string; from: string };
 
 const requiredValue = (name: string, problems: string[]): string => {
   const value = process.env[name];
@@ -83,6 +80,7 @@ export const readConfiguration = (): Configuration => {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SENDGRID_KEY_PATTERN = /^SG\./;
+const RESEND_KEY_PATTERN = /^re_/;
 const TWILIO_ACCOUNT_SID_PATTERN = /^AC[0-9a-fA-F]{32}$/;
 const TWILIO_API_KEY_SID_PATTERN = /^SK[0-9a-fA-F]{32}$/;
 const TWILIO_MESSAGING_SERVICE_SID_PATTERN = /^MG[0-9a-fA-F]{32}$/;
@@ -104,7 +102,7 @@ const checkFormat = (
 };
 
 /**
- * Reads the email and SMS channel configuration (plan Phase 6 §6.5).
+ * Reads the email and SMS channel configuration.
  * Each channel is optional, but at least one must be complete. Partially configured channels fail
  * at startup, naming the missing keys. Error messages never include values.
  */
@@ -114,12 +112,30 @@ export const readChannelConfiguration = (env: NodeJS.ProcessEnv = process.env): 
   const defaultLocale = optionalEnv(env, 'DEFAULT_LOCALE');
   if (!defaultLocale) problems.push('DEFAULT_LOCALE is required');
 
-  // Email channel: SENDGRID_API_KEY and SENDER_EMAIL_ADDRESS, both or neither.
+  // Email channel: the chosen provider's API key and SENDER_EMAIL_ADDRESS, both or neither.
+  const providerValue = optionalEnv(env, 'EMAIL_PROVIDER') ?? 'sendgrid';
+  const provider: EmailProviderName = providerValue === 'resend' ? 'resend' : 'sendgrid';
+  if (!(EMAIL_PROVIDERS as readonly string[]).includes(providerValue)) {
+    problems.push('EMAIL_PROVIDER must be sendgrid or resend');
+  }
   const sendGridApiKey = optionalEnv(env, 'SENDGRID_API_KEY');
+  const resendApiKey = optionalEnv(env, 'RESEND_API_KEY');
   const senderEmail = optionalEnv(env, 'SENDER_EMAIL_ADDRESS');
-  const emailEnabled = sendGridApiKey !== undefined && senderEmail !== undefined;
   checkFormat('SENDGRID_API_KEY', sendGridApiKey, SENDGRID_KEY_PATTERN, 'must start with SG.', problems);
+  checkFormat('RESEND_API_KEY', resendApiKey, RESEND_KEY_PATTERN, 'must start with re_', problems);
   checkFormat('SENDER_EMAIL_ADDRESS', senderEmail, EMAIL_PATTERN, 'must be an email address', problems);
+
+  // A key for the provider that is not chosen is a mistake that would otherwise go unnoticed.
+  const keyName = provider === 'resend' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY';
+  const otherKeyName = provider === 'resend' ? 'SENDGRID_API_KEY' : 'RESEND_API_KEY';
+  const apiKey = provider === 'resend' ? resendApiKey : sendGridApiKey;
+  if ((provider === 'resend' ? sendGridApiKey : resendApiKey) !== undefined) {
+    problems.push(`${otherKeyName} is set, but EMAIL_PROVIDER is ${provider}. Remove it, or set EMAIL_PROVIDER to match`);
+  }
+  const emailEnabled = apiKey !== undefined && senderEmail !== undefined;
+  if (!emailEnabled && (apiKey !== undefined || senderEmail !== undefined)) {
+    problems.push(`Email channel is incomplete, missing ${apiKey ? 'SENDER_EMAIL_ADDRESS' : keyName}`);
+  }
 
   const residencyValue = optionalEnv(env, 'SENDGRID_DATA_RESIDENCY') ?? 'global';
   const dataResidency: 'global' | 'eu' = residencyValue === 'eu' ? 'eu' : 'global';
@@ -153,14 +169,6 @@ export const readChannelConfiguration = (env: NodeJS.ProcessEnv = process.env): 
   if (smsAnySet && !smsEnabled) {
     problems.push(`SMS channel is incomplete, missing ${smsMissing.join(', ')}`);
   }
-  // A SendGrid key without a sender address is fine when SMS is on: SMS texts are read with that key.
-  if (!emailEnabled && (senderEmail || (sendGridApiKey && !smsEnabled))) {
-    const missing = sendGridApiKey ? 'SENDER_EMAIL_ADDRESS' : 'SENDGRID_API_KEY';
-    problems.push(`Email channel is incomplete, missing ${missing}`);
-  }
-  if (smsEnabled && !sendGridApiKey) {
-    problems.push('SENDGRID_API_KEY is required for the SMS channel, because SMS templates are read from SendGrid');
-  }
   checkFormat('TWILIO_ACCOUNT_SID', smsKeys.TWILIO_ACCOUNT_SID, TWILIO_ACCOUNT_SID_PATTERN, 'must match AC followed by 32 hex characters', problems);
   checkFormat('TWILIO_API_KEY_SID', smsKeys.TWILIO_API_KEY_SID, TWILIO_API_KEY_SID_PATTERN, 'must match SK followed by 32 hex characters', problems);
   checkFormat('TWILIO_MESSAGING_SERVICE_SID', messagingServiceSid, TWILIO_MESSAGING_SERVICE_SID_PATTERN, 'must match MG followed by 32 hex characters', problems);
@@ -168,7 +176,7 @@ export const readChannelConfiguration = (env: NodeJS.ProcessEnv = process.env): 
 
   if (!emailEnabled && !smsEnabled) {
     problems.push(
-      'At least one channel must be configured: set SENDGRID_API_KEY and SENDER_EMAIL_ADDRESS for email, or the TWILIO_* keys for SMS'
+      'At least one channel must be configured: set SENDER_EMAIL_ADDRESS and the email provider key (SENDGRID_API_KEY, or RESEND_API_KEY with EMAIL_PROVIDER=resend) for email, or the TWILIO_* keys for SMS'
     );
   }
 
@@ -180,20 +188,12 @@ export const readChannelConfiguration = (env: NodeJS.ProcessEnv = process.env): 
     );
   }
 
-  const fallbackTemplateIds: Partial<Record<NotificationKey, string>> = {};
-  for (const key of NOTIFICATION_KEYS) {
-    const id = optionalEnv(env, LEGACY_EMAIL_TEMPLATE_ENV[key]);
-    if (id) fallbackTemplateIds[key] = id;
-  }
-
   const configuration: ChannelConfiguration = { defaultLocale: defaultLocale as string };
   if (emailEnabled) {
-    configuration.email = {
-      apiKey: sendGridApiKey as string,
-      from: senderEmail as string,
-      dataResidency,
-      fallbackTemplateIds,
-    };
+    configuration.email =
+      provider === 'resend'
+        ? { provider, apiKey: apiKey as string, from: senderEmail as string }
+        : { provider, apiKey: apiKey as string, from: senderEmail as string, dataResidency };
   }
   if (smsEnabled) {
     configuration.sms = {
@@ -203,7 +203,6 @@ export const readChannelConfiguration = (env: NodeJS.ProcessEnv = process.env): 
       messagingServiceSid,
       fromNumber,
       consentCustomField,
-      templates: { apiKey: sendGridApiKey as string, dataResidency },
     };
   }
   return configuration;

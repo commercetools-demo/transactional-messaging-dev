@@ -38,6 +38,8 @@ type Props = {
   onSubmit: (values: MappingFormValues) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
+  /** Shown above the form, for example when a mapping must be pointed at a template again. */
+  notice?: string;
 };
 
 const MappingForm: FC<Props> = ({
@@ -49,6 +51,7 @@ const MappingForm: FC<Props> = ({
   onSubmit,
   onDelete,
   onClose,
+  notice,
 }) => {
   const intl = useIntl();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -96,6 +99,11 @@ const MappingForm: FC<Props> = ({
                 </Alert.Description>
               </Alert.Root>
             )}
+            {notice && (
+              <Alert.Root colorPalette="warning">
+                <Alert.Description>{notice}</Alert.Description>
+              </Alert.Root>
+            )}
 
             <FormField.Root isRequired isDisabled={isEdit || readOnly}>
               <FormField.Label>
@@ -141,8 +149,8 @@ const MappingForm: FC<Props> = ({
                   onChange={(value: string) => {
                     // A template of one type is not valid for the other.
                     void formik.setFieldValue('channel', value as Channel);
-                    void formik.setFieldValue('templateId', '');
-                    void formik.setFieldTouched('templateId', false);
+                    void formik.setFieldValue('templateKey', '');
+                    void formik.setFieldTouched('templateKey', false);
                   }}
                 >
                   <RadioInput.Option value="email">
@@ -178,15 +186,15 @@ const MappingForm: FC<Props> = ({
             <TemplatePicker
               key={channel}
               channel={channel}
-              value={formik.values.templateId}
-              onChange={(templateId) =>
-                void formik.setFieldValue('templateId', templateId)
+              value={formik.values.templateKey}
+              onChange={(templateKey) =>
+                void formik.setFieldValue('templateKey', templateKey)
               }
-              onBlur={() => void formik.setFieldTouched('templateId', true)}
+              onBlur={() => void formik.setFieldTouched('templateKey', true)}
               isDisabled={readOnly}
               error={
-                formik.touched.templateId
-                  ? errorText(errors.templateId)
+                formik.touched.templateKey
+                  ? errorText(errors.templateKey)
                   : undefined
               }
             />

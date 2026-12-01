@@ -3,19 +3,26 @@ import {
   SMS_MAX_LENGTH,
   validateSmsTemplate,
 } from '../../shared/sms/render-sms';
-import type { TemplateInput } from '../../api/template-api';
+import type { NotificationTemplate } from '../../shared/templates/notification-template';
 import { parseNotificationMapping } from '../../shared/mappings/notification-mapping';
 import { renderHandlebars } from '../../templates/preview';
+import { resolveIncludes } from '../../templates/parts';
 
-/** SendGrid allows 100 characters; SMS templates lose 6 to the "[SMS] " prefix the service adds. */
-export const NAME_MAX_LENGTH = 94;
+/** Long enough for a descriptive name, short enough for the lists that show it. */
+export const NAME_MAX_LENGTH = 100;
+
+/**
+ * What the form edits: a sendable template (a channel) or a part. Parts are Merchant Center only, so 'part'
+ * stays out of the shared Channel type the sender uses.
+ */
+export type TemplateKind = Channel | 'part';
 
 export type TemplateFormValues = {
   name: string;
-  channel: Channel;
+  channel: TemplateKind;
   notification: NotificationKey | '';
   subject: string;
-  /** MJML for email, plain text for SMS. */
+  /** MJML for email and parts, plain text for SMS. Parts leave the subject empty. */
   content: string;
 };
 
@@ -42,8 +49,14 @@ export const emptyFormValues = (): TemplateFormValues => ({
   content: '',
 });
 
+/**
+ * `parts` maps each part key to its MJML. When given, the includes of an email or a part are checked, so a
+ * template that names a missing part cannot be saved.
+ */
 export const validateTemplateForm = (
-  values: TemplateFormValues
+  values: TemplateFormValues,
+  parts?: ReadonlyMap<string, string>,
+  root?: string
 ): TemplateFormErrors => {
   const errors: TemplateFormErrors = {};
   const name = values.name.trim();
@@ -72,6 +85,12 @@ export const validateTemplateForm = (
     } else if (values.content.length > SMS_MAX_LENGTH) {
       errors.content = 'smsTooLong';
     }
+  } else if (parts) {
+    const problem = resolveIncludes(values.content, parts, root).errors[0];
+    if (problem) {
+      errors.content = 'invalidTemplate';
+      errors.detail = problem;
+    }
   }
   return errors;
 };
@@ -81,36 +100,40 @@ export const hasFormErrors = (errors: TemplateFormErrors): boolean =>
     errors.name || errors.notification || errors.subject || errors.content
   );
 
-/** The body sent to the template service. `html` is the compiled MJML and is ignored for SMS. */
-export const buildTemplateInput = (
-  values: TemplateFormValues,
+/**
+ * The Custom Object value of a template. `html` is the compiled MJML, with every part copied in; it is
+ * what the connector sends. The MJML is kept so the template can be edited again.
+ */
+export const buildTemplateValue = (
+  values: TemplateFormValues & { channel: Channel },
   html: string
-): TemplateInput =>
-  values.channel === 'email'
+): NotificationTemplate => {
+  if (!values.notification) throw new Error('A notification must be selected.');
+  const base = {
+    schemaVersion: 1 as const,
+    name: values.name.trim(),
+    notification: values.notification,
+  };
+  return values.channel === 'email'
     ? {
+        ...base,
         channel: 'email',
-        name: values.name.trim(),
         subject: values.subject.trim(),
+        mjml: values.content,
         html,
-        text: '',
       }
-    : {
-        channel: 'sms',
-        name: values.name.trim(),
-        subject: '',
-        html: '',
-        text: values.content,
-      };
+    : { ...base, channel: 'sms', text: values.content };
+};
 
-/** SendGrid template IDs that mappings point to, so a template in use cannot be deleted. */
-export const mappedTemplateIds = (
+/** Keys of the templates that mappings point to, so a template in use cannot be deleted. */
+export const mappedTemplateKeys = (
   objects: ReadonlyArray<{ value?: unknown }>
 ): Set<string> => {
   const ids = new Set<string>();
   for (const object of objects) {
     const mapping = parseNotificationMapping(object.value);
-    const id = mapping?.templateId;
-    if (id) ids.add(id);
+    const key = mapping?.templateKey;
+    if (key) ids.add(key);
   }
   return ids;
 };

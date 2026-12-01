@@ -1,4 +1,4 @@
-import { type FC, useCallback, useMemo } from 'react';
+import { type FC, useMemo } from 'react';
 import { useIntl } from 'react-intl';
 import {
   Alert,
@@ -6,28 +6,23 @@ import {
   LoadingSpinner,
   Select,
   Stack,
-  TextInputField,
 } from '@commercetools/nimbus';
 import type { Channel } from '../../shared/notifications/keys';
-import type { TemplateSummary } from '../../api/template-api';
-import { useAsync } from '../../hooks/use-template-api/use-async';
-import { useTemplateApi } from '../../hooks/use-template-api/use-template-api';
+import { getErrorMessage } from '../../helpers';
+import { useTemplates } from '../../hooks/use-templates';
 import messages from './messages';
 
 type Props = {
   channel: Channel;
   value: string;
-  onChange: (templateId: string) => void;
+  onChange: (templateKey: string) => void;
   onBlur: () => void;
   isDisabled: boolean;
   /** Already translated; shown under the field. */
   error?: string;
 };
 
-/**
- * One option per SendGrid template of the mapping's type. When the template service is not reachable the
- * merchant can still paste an ID, so a mapping can be saved while the service is being set up.
- */
+/** One option per template of the mapping's type, from the templates stored in the Project. */
 const TemplatePicker: FC<Props> = ({
   channel,
   value,
@@ -37,48 +32,24 @@ const TemplatePicker: FC<Props> = ({
   error,
 }) => {
   const intl = useIntl();
-  const service = useTemplateApi();
-  const api = service.status === 'ready' ? service.api : undefined;
-  const load = useCallback(
-    () => (api ? api.list(channel) : Promise.resolve([])),
-    [api, channel]
+  const { templates, loading, error: loadError } = useTemplates();
+
+  const options = useMemo(
+    () =>
+      templates
+        .filter(({ template }) => template.channel === channel)
+        .sort((a, b) => a.template.name.localeCompare(b.template.name)),
+    [templates, channel]
   );
-  const [templates] = useAsync(api ? load : undefined);
 
-  const options = useMemo<TemplateSummary[]>(() => {
-    const list = templates.status === 'ready' ? [...templates.data] : [];
-    list.sort((a, b) => a.name.localeCompare(b.name));
-    return list;
-  }, [templates]);
-
-  const label = intl.formatMessage(messages.templateLabel);
-  const manual = service.status === 'missing' || service.status === 'error';
-
-  if (manual || templates.status === 'error') {
+  if (loadError) {
     return (
-      <Stack direction="column" gap="300">
-        <Alert.Root colorPalette="warning">
-          <Alert.Description>
-            {intl.formatMessage(messages.templateServiceUnavailable)}
-          </Alert.Description>
-        </Alert.Root>
-        <TextInputField
-          label={intl.formatMessage(messages.sendGridIdLabel)}
-          description={intl.formatMessage(messages.sendGridIdHint)}
-          value={value}
-          onChange={onChange}
-          onBlur={onBlur}
-          isRequired
-          isDisabled={isDisabled}
-          touched={Boolean(error)}
-          errors={error ? { invalid: true } : undefined}
-          renderError={() => error}
-        />
-      </Stack>
+      <Alert.Root colorPalette="critical">
+        <Alert.Description>{getErrorMessage(loadError)}</Alert.Description>
+      </Alert.Root>
     );
   }
-
-  if (service.status === 'loading' || templates.status === 'loading') {
+  if (loading) {
     return (
       <Stack alignItems="center">
         <LoadingSpinner />
@@ -86,7 +57,8 @@ const TemplatePicker: FC<Props> = ({
     );
   }
 
-  const known = options.some((option) => option.id === value);
+  const label = intl.formatMessage(messages.templateLabel);
+  const known = options.some((option) => option.key === value);
   return (
     <FormField.Root isRequired isDisabled={isDisabled}>
       <FormField.Label>{label}</FormField.Label>
@@ -103,8 +75,8 @@ const TemplatePicker: FC<Props> = ({
         >
           <Select.Options>
             {options.map((option) => (
-              <Select.Option key={option.id} id={option.id}>
-                {option.name}
+              <Select.Option key={option.key} id={option.key}>
+                {option.template.name}
               </Select.Option>
             ))}
             {value && !known && (

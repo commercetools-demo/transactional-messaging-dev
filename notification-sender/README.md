@@ -1,6 +1,6 @@
 # notification-sender
 
-The Connect event application of transactional-messaging. It receives commercetools messages through a Subscription, and sends an email (SendGrid) and an SMS (Twilio) for each notification the merchant has enabled. The root [README](../README.md) describes the notifications, configuration and delivery behaviour.
+The Connect event application of transactional-messaging. It receives commercetools messages through a Subscription, and sends an email (through SendGrid or Resend) and an SMS (through Twilio) for each notification the merchant has mapped. It reads the template from the Project and fills in the variables itself. The root [README](../README.md) lists the notifications; [Deployment](../docs/deployment.md) describes the configuration and [Operations](../docs/operations.md) the delivery behaviour and logs.
 
 ## Local development
 
@@ -48,8 +48,9 @@ The connector re-fetches the order by `resource.id`, so the payload need not be 
 |---|---|
 | `src/controllers/` | The event endpoint and the acknowledgement rules. |
 | `src/handlers/` | One handler per message type. Each returns a channel-agnostic notification context. |
-| `src/notifications/` | The notification registry, template resolution, SMS consent and the dispatcher. |
-| `src/providers/` | The SendGrid and Twilio providers, and their error classification. |
+| `src/notifications/` | The notification registry, template resolution, the email renderer, SMS consent and the dispatcher. |
+| `src/templates/` | The template schema, and loading a template from Custom Objects. |
+| `src/providers/` | The SendGrid, Resend and Twilio providers, and their error classification. |
 | `src/mappings/` | Loading the merchant's mappings from Custom Objects. |
 | `src/sms/` | SMS rendering, phone number normalisation. |
 | `src/connector/` | Subscription management and the deployment checks. |

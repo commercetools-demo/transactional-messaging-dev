@@ -7,7 +7,7 @@ export class DeliveryError extends Error {
   constructor(
     message: string,
     readonly kind: FailureKind,
-    readonly provider: 'sendgrid' | 'twilio',
+    readonly provider: 'sendgrid' | 'resend' | 'twilio',
     readonly providerCode?: string | number
   ) {
     super(message);
@@ -18,21 +18,12 @@ export class DeliveryError extends Error {
 /** Identifiers only. This object is logged. */
 export type Correlation = { messageId: string; resourceId: string; notification: NotificationKey };
 
+/** A rendered email. The connector fills in the template itself, so every provider sends finished HTML. */
 export interface EmailProvider {
-  send(input: {
-    to: string[];
-    templateId: string;
-    data: Record<string, unknown>;
-    correlation: Correlation;
-  }): Promise<void>;
+  send(input: { to: string[]; subject: string; html: string; correlation: Correlation }): Promise<void>;
 }
 
 export interface SmsProvider {
   /** `to` must already be E.164. */
   send(input: { to: string; body: string; correlation: Correlation }): Promise<{ sid: string }>;
-}
-
-/** Reads the text of an SMS template (a SendGrid dynamic template). Throws a DeliveryError when it cannot. */
-export interface SmsTemplateSource {
-  fetch(templateId: string): Promise<string>;
 }

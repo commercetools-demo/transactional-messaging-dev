@@ -7,7 +7,6 @@ const SID_MG = 'MG' + 'c'.repeat(32);
 
 const email = { SENDGRID_API_KEY: 'SG.key', SENDER_EMAIL_ADDRESS: 'shop@example.com' };
 const sms = {
-  SENDGRID_API_KEY: 'SG.key',
   TWILIO_ACCOUNT_SID: SID_AC,
   TWILIO_API_KEY_SID: SID_SK,
   TWILIO_API_KEY_SECRET: 'secret',
@@ -29,10 +28,10 @@ describe('readChannelConfiguration', () => {
   it('enables email only when its two keys are set', () => {
     const config = readChannelConfiguration({ ...base, ...email });
     expect(config.email).toEqual({
+      provider: 'sendgrid',
       apiKey: 'SG.key',
       from: 'shop@example.com',
       dataResidency: 'global',
-      fallbackTemplateIds: {},
     });
     expect(config.sms).toBeUndefined();
   });
@@ -43,17 +42,41 @@ describe('readChannelConfiguration', () => {
     expect(config.sms).toMatchObject({ accountSid: SID_AC, messagingServiceSid: SID_MG, fromNumber: '+15551234567' });
   });
 
-  it('requires a SendGrid key for SMS, whose texts are SendGrid templates', () => {
-    const { SENDGRID_API_KEY: _omit, ...smsWithoutKey } = sms;
-    expect(problemsOf({ ...base, ...smsWithoutKey })).toContain(
-      'SENDGRID_API_KEY is required for the SMS channel, because SMS templates are read from SendGrid'
+  it('enables SMS with Twilio settings only: no email provider key is needed', () => {
+    const config = readChannelConfiguration({ ...base, ...sms });
+    expect(config.email).toBeUndefined();
+    expect(config.sms).toMatchObject({ accountSid: SID_AC, fromNumber: '+15551234567' });
+  });
+
+  it('sends email through Resend when EMAIL_PROVIDER is resend', () => {
+    const config = readChannelConfiguration({
+      ...base,
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 're_key',
+      SENDER_EMAIL_ADDRESS: 'shop@example.com',
+    });
+    expect(config.email).toEqual({ provider: 'resend', apiKey: 're_key', from: 'shop@example.com' });
+  });
+
+  it('names the key the chosen provider needs', () => {
+    expect(problemsOf({ ...base, EMAIL_PROVIDER: 'resend', SENDER_EMAIL_ADDRESS: 'shop@example.com' })).toContain(
+      'Email channel is incomplete, missing RESEND_API_KEY'
     );
   });
 
-  it('gives SMS its own SendGrid template settings, without enabling email', () => {
-    const config = readChannelConfiguration({ ...base, ...sms, SENDGRID_DATA_RESIDENCY: 'eu' });
-    expect(config.email).toBeUndefined();
-    expect(config.sms?.templates).toEqual({ apiKey: 'SG.key', dataResidency: 'eu' });
+  it('refuses a key for the provider that is not chosen', () => {
+    expect(problemsOf({ ...base, ...email, RESEND_API_KEY: 're_key' })).toContain(
+      'RESEND_API_KEY is set, but EMAIL_PROVIDER is sendgrid. Remove it, or set EMAIL_PROVIDER to match'
+    );
+    expect(
+      problemsOf({ ...base, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_key', SENDER_EMAIL_ADDRESS: 'a@b.co', SENDGRID_API_KEY: 'SG.x' })
+    ).toContain('SENDGRID_API_KEY is set, but EMAIL_PROVIDER is resend. Remove it, or set EMAIL_PROVIDER to match');
+  });
+
+  it('rejects an unknown provider and a Resend key in the wrong format', () => {
+    const problems = problemsOf({ ...base, EMAIL_PROVIDER: 'mailgun', ...email, RESEND_API_KEY: 'nope' });
+    expect(problems).toContain('EMAIL_PROVIDER must be sendgrid or resend');
+    expect(problems).toContain('RESEND_API_KEY must start with re_');
   });
 
   it('enables both channels together', () => {
@@ -114,15 +137,13 @@ describe('readChannelConfiguration', () => {
     expect(JSON.stringify(problems)).not.toContain('AC-short-secret');
   });
 
-  it('reads the EU residency and the legacy template fallbacks', () => {
+  it('reads the EU residency', () => {
     const config = readChannelConfiguration({
       ...base,
       ...email,
       SENDGRID_DATA_RESIDENCY: 'eu',
-      ORDER_CONFIRMATION_TEMPLATE_ID: 'd-legacy-order',
     });
-    expect(config.email?.dataResidency).toBe('eu');
-    expect(config.email?.fallbackTemplateIds).toEqual({ 'order-confirmation': 'd-legacy-order' });
+    expect(config.email).toMatchObject({ provider: 'sendgrid', dataResidency: 'eu' });
   });
 
   it('reads the optional SMS consent field', () => {

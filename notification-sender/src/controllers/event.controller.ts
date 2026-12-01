@@ -15,6 +15,7 @@ import { readChannelConfiguration } from '../utils/config.utils';
 import { loadAdditionalLocalizations } from '../utils/localization.utils';
 import { getProject } from '../ctp/project';
 import { loadMappings } from '../mappings/mapping-store';
+import { loadTemplate } from '../templates/template-store';
 import { getProviders } from '../providers';
 import { decideAck, dispatchNotification, type ChannelOutcome } from '../notifications/dispatch';
 import type { NotificationContext } from '../notifications/context';
@@ -96,10 +97,12 @@ export const post = async (request: Request, response: Response) => {
       return;
     }
 
-    const templates = await loadMappings();
+    const { mappings, outdated } = await loadMappings();
     const messages = await loadAdditionalLocalizations(message.type, context.locale, languages, true);
     const outcomes = await dispatchNotification(context, {
-      templates,
+      mappings,
+      outdatedMappings: outdated,
+      loadTemplate,
       providers: getProviders(),
       channels: readChannelConfiguration(),
       messages,

@@ -25,7 +25,7 @@ This runs the typecheck, the tests, the critical-severity audit and the Connect 
 - TypeScript with strict typing. Don't use `any` or `@ts-ignore` to make something compile. Use `unknown` and narrow it.
 - Logs never contain personal data (email addresses, phone numbers, names) or message bodies. Log IDs and the notification key.
 - The Merchant Center app is built with Nimbus only. Don't add `@commercetools-uikit` packages.
-- Shared files (the SMS renderer, the notification keys and the template schema) are edited in `notification-sender/src` only. Then run `npm run sync:shared`. `npm run check:shared` must pass.
+- Shared files (the email and SMS renderers, the notification keys, and the template and mapping schemas) are edited in `notification-sender/src` only. Then run `npm run sync:shared`. `npm run check:shared` must pass.
 - Keep lockfiles in step with `package.json`. Commit the regenerated lockfile with the dependency change.
 - Use Conventional Commit messages, for example `fix(notification-sender): ...`.
 

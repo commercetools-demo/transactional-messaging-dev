@@ -1,4 +1,4 @@
-import { type FC, useCallback, useMemo, useState } from 'react';
+import { type FC, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { Route, Switch, useHistory, useRouteMatch } from 'react-router-dom';
 import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
@@ -22,26 +22,48 @@ import {
   Text,
 } from '@commercetools/nimbus';
 import { Add } from '@commercetools/nimbus-icons';
+import type { NotificationKey } from '../../shared/notifications/keys';
 import { MAPPINGS_CONTAINER } from '../../shared/mappings/notification-mapping';
-import type { TemplateApi, TemplateSummary } from '../../api/template-api';
-import { PERMISSIONS, TEMPLATE_SOURCES_CONTAINER } from '../../constants';
+import { PERMISSIONS, TEMPLATE_PARTS_CONTAINER } from '../../constants';
 import { getErrorMessage } from '../../helpers';
-import { useAsync } from '../../hooks/use-template-api/use-async';
-import { useTemplateApi } from '../../hooks/use-template-api/use-template-api';
 import {
   useCustomObjectDeleter,
   useCustomObjectsFetcher,
 } from '../../hooks/use-custom-object-connector/use-custom-object-connector';
-import { parseTemplateSource } from '../../templates/template-source';
+import { useTemplates, useTemplateWriter } from '../../hooks/use-templates';
+import {
+  includedKeys,
+  parsePart,
+  partsIncluding,
+  type TemplatePart,
+} from '../../templates/parts';
 import { NOTIFICATION_LABELS } from '../mappings/mapping-helpers';
 import messages from './messages';
-import { mappedTemplateIds } from './template-helpers';
+import { mappedTemplateKeys, type TemplateKind } from './template-helpers';
+import PartEdit from './part-edit';
 import TemplateCreate from './template-create';
 import TemplateEdit from './template-edit';
+import type { TemplateLibrary } from './use-part-save';
 
-type Row = TemplateSummary & { id: string };
+type Row = {
+  id: string;
+  name: string;
+  channel: TemplateKind;
+  notification: NotificationKey;
+  updatedAt: string;
+  /** The template's Custom Object key; for a part, the part key. */
+  key: string;
+  isPart: boolean;
+};
 
-const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
+const TYPE_LABELS = {
+  email: messages.typeEmail,
+  sms: messages.typeSms,
+  part: messages.typePart,
+} as const;
+
+/** Templates and parts. Both are Custom Objects in the Project; the connector reads the templates. */
+const TemplateList: FC = () => {
   const intl = useIntl();
   const history = useHistory();
   const match = useRouteMatch();
@@ -52,10 +74,10 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
   const dataLocale = useApplicationContext(
     (context) => context.dataLocale ?? ''
   );
-  const load = useCallback(() => api.list(), [api]);
-  const [templates, reload] = useAsync(load);
-  const sources = useCustomObjectsFetcher({
-    container: TEMPLATE_SOURCES_CONTAINER,
+  const store = useTemplates();
+  const writer = useTemplateWriter();
+  const partObjects = useCustomObjectsFetcher({
+    container: TEMPLATE_PARTS_CONTAINER,
     limit: 500,
   });
   const mappings = useCustomObjectsFetcher({
@@ -67,19 +89,22 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
     undefined
   );
 
-  const sourceById = useMemo(
+  const parts = useMemo(
     () =>
-      new Map(
-        (sources.customObjectsPaginatedResult?.results ?? []).map((object) => [
-          object.key,
-          parseTemplateSource(object.value),
-        ])
-      ),
-    [sources.customObjectsPaginatedResult]
+      (partObjects.customObjectsPaginatedResult?.results ?? [])
+        .map((object) =>
+          parsePart(object.key, object.value, object.lastModifiedAt)
+        )
+        .filter((part): part is TemplatePart => part !== undefined),
+    [partObjects.customObjectsPaginatedResult]
   );
-  const usedIds = useMemo(
+  const library: TemplateLibrary = useMemo(
+    () => ({ parts, templates: store.templates }),
+    [parts, store.templates]
+  );
+  const usedKeys = useMemo(
     () =>
-      mappedTemplateIds(mappings.customObjectsPaginatedResult?.results ?? []),
+      mappedTemplateKeys(mappings.customObjectsPaginatedResult?.results ?? []),
     [mappings.customObjectsPaginatedResult]
   );
 
@@ -93,16 +118,39 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
       text,
     });
 
+  const refresh = () => {
+    void store.refetch();
+    void partObjects.refetch();
+  };
   const closeAndRefresh = () => {
-    reload();
-    void sources.refetch();
+    refresh();
     history.push(match.url);
   };
+
+  /** Templates and parts that include a part directly; it cannot be deleted while there are any. */
+  const partUsers = (key: string): number =>
+    library.templates.filter(
+      ({ template }) =>
+        template.channel === 'email' &&
+        includedKeys(template.mjml).includes(key)
+    ).length + partsIncluding(key, parts).length;
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     try {
-      await api.remove(pendingDelete.id);
+      if (pendingDelete.isPart) {
+        let failure: string | undefined;
+        await deleter.execute({
+          container: TEMPLATE_PARTS_CONTAINER,
+          key: pendingDelete.key,
+          onError(message?: string) {
+            failure = message ?? 'Unknown error';
+          },
+        });
+        if (failure !== undefined) throw new Error(failure);
+      } else {
+        await writer.remove(pendingDelete.key);
+      }
     } catch (error) {
       notify(
         'error',
@@ -112,22 +160,33 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
       );
       throw error;
     }
-    if (sourceById.has(pendingDelete.id)) {
-      // The SendGrid template is gone; a leftover source record is harmless, so only report it.
-      await deleter
-        .execute({
-          container: TEMPLATE_SOURCES_CONTAINER,
-          key: pendingDelete.id,
-        })
-        .catch(() => undefined);
-    }
     notify('success', intl.formatMessage(messages.deleteSuccess));
     setPendingDelete(undefined);
-    reload();
-    void sources.refetch();
+    refresh();
   };
 
-  const rows: Row[] = templates.status === 'ready' ? templates.data : [];
+  const loading = store.loading || partObjects.loading;
+  const rows: Row[] = [
+    ...store.templates.map(({ key, template, updatedAt }) => ({
+      id: key,
+      key,
+      name: template.name,
+      channel: template.channel,
+      notification: template.notification,
+      updatedAt,
+      isPart: false,
+    })),
+    ...parts.map((part) => ({
+      // Prefixed, so a part key never collides with a template key in the table.
+      id: `part:${part.key}`,
+      key: part.key,
+      name: part.name,
+      channel: 'part' as const,
+      notification: part.notification,
+      updatedAt: part.updatedAt ?? '',
+      isPart: true,
+    })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
 
   const columns: DataTableColumnItem<Row>[] = [
     {
@@ -138,20 +197,13 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
     {
       id: 'channel',
       header: intl.formatMessage(messages.columnType),
-      accessor: (row) =>
-        intl.formatMessage(
-          row.channel === 'sms' ? messages.typeSms : messages.typeEmail
-        ),
+      accessor: (row) => intl.formatMessage(TYPE_LABELS[row.channel]),
     },
     {
       id: 'notification',
       header: intl.formatMessage(messages.columnNotification),
-      accessor: (row) => {
-        const source = sourceById.get(row.id);
-        return source
-          ? intl.formatMessage(NOTIFICATION_LABELS[source.notification])
-          : intl.formatMessage(messages.createdInSendGrid);
-      },
+      accessor: (row) =>
+        intl.formatMessage(NOTIFICATION_LABELS[row.notification]),
     },
     {
       id: 'updatedAt',
@@ -169,13 +221,15 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
           <Button
             size="xs"
             variant="outline"
-            onPress={() => history.push(`${match.url}/${row.id}`)}
+            onPress={() =>
+              history.push(
+                row.isPart
+                  ? `${match.url}/parts/${encodeURIComponent(row.key)}`
+                  : `${match.url}/${encodeURIComponent(row.key)}`
+              )
+            }
           >
-            {intl.formatMessage(
-              canManage && sourceById.has(row.id)
-                ? messages.edit
-                : messages.view
-            )}
+            {intl.formatMessage(canManage ? messages.edit : messages.view)}
           </Button>
           {canManage && (
             <Button
@@ -192,7 +246,30 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
     },
   ];
 
-  const blocked = pendingDelete ? usedIds.has(pendingDelete.id) : false;
+  const partUserCount = pendingDelete?.isPart
+    ? partUsers(pendingDelete.key)
+    : 0;
+  const blocked = pendingDelete
+    ? pendingDelete.isPart
+      ? partUserCount > 0
+      : usedKeys.has(pendingDelete.key)
+    : false;
+  const deleteText = () => {
+    const name = pendingDelete?.name ?? '';
+    if (pendingDelete?.isPart) {
+      return blocked
+        ? intl.formatMessage(messages.partDeleteBlocked, {
+            name,
+            count: partUserCount,
+          })
+        : intl.formatMessage(messages.partDeleteBody, { name });
+    }
+    return intl.formatMessage(
+      blocked ? messages.deleteBlocked : messages.deleteBody,
+      { name }
+    );
+  };
+  const loadError = store.error ?? partObjects.error;
 
   return (
     <DefaultPage.Root>
@@ -217,35 +294,26 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
       </DefaultPage.Header>
       <DefaultPage.Content>
         <Stack direction="column" gap="400">
-          {templates.status === 'error' && (
+          {loadError && (
             <Alert.Root colorPalette="critical">
               <Alert.Description>
-                {intl.formatMessage(messages.loadError, {
-                  message: templates.error.message,
-                })}
+                {getErrorMessage(loadError)}
               </Alert.Description>
             </Alert.Root>
           )}
-          {sources.error && (
-            <Alert.Root colorPalette="critical">
-              <Alert.Description>
-                {getErrorMessage(sources.error)}
-              </Alert.Description>
-            </Alert.Root>
-          )}
-          {templates.status === 'loading' && (
+          {loading && (
             <Stack alignItems="center">
               <LoadingSpinner />
             </Stack>
           )}
-          {templates.status === 'ready' && rows.length === 0 && (
+          {!loading && !loadError && rows.length === 0 && (
             <Alert.Root colorPalette="info">
               <Alert.Description>
                 {intl.formatMessage(messages.emptyState)}
               </Alert.Description>
             </Alert.Root>
           )}
-          {templates.status === 'ready' && rows.length > 0 && (
+          {!loading && rows.length > 0 && (
             <Box>
               <DataTable columns={columns} rows={rows} allowsPinning={false} />
             </Box>
@@ -253,10 +321,22 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
         </Stack>
         <Switch>
           <Route path={`${match.path}/new`}>
-            <TemplateCreate api={api} onClose={closeAndRefresh} />
+            <TemplateCreate library={library} onClose={closeAndRefresh} />
           </Route>
-          <Route path={`${match.path}/:id`}>
-            <TemplateEdit api={api} onClose={closeAndRefresh} />
+          {/* Before :key, so a part URL is never read as a template key. */}
+          <Route path={`${match.path}/parts/:key`}>
+            <PartEdit
+              library={library}
+              loading={loading}
+              onClose={closeAndRefresh}
+            />
+          </Route>
+          <Route path={`${match.path}/:key`}>
+            <TemplateEdit
+              library={library}
+              loading={loading}
+              onClose={closeAndRefresh}
+            />
           </Route>
         </Switch>
         <ConfirmationDialog
@@ -272,49 +352,8 @@ const TemplateTable: FC<{ api: TemplateApi }> = ({ api }) => {
           onConfirm={confirmDelete}
           onCancel={() => setPendingDelete(undefined)}
         >
-          <Text>
-            {intl.formatMessage(
-              blocked ? messages.deleteBlocked : messages.deleteBody,
-              { name: pendingDelete?.name ?? '' }
-            )}
-          </Text>
+          <Text>{deleteText()}</Text>
         </ConfirmationDialog>
-      </DefaultPage.Content>
-    </DefaultPage.Root>
-  );
-};
-
-/** Waits for the template service to be found, then shows the table. */
-const TemplateList: FC = () => {
-  const intl = useIntl();
-  const service = useTemplateApi();
-
-  if (service.status === 'ready') return <TemplateTable api={service.api} />;
-  return (
-    <DefaultPage.Root>
-      <DefaultPage.Header>
-        <DefaultPage.Title>
-          {intl.formatMessage(messages.title)}
-        </DefaultPage.Title>
-      </DefaultPage.Header>
-      <DefaultPage.Content>
-        {service.status === 'loading' && (
-          <Stack alignItems="center">
-            <LoadingSpinner />
-          </Stack>
-        )}
-        {service.status === 'missing' && (
-          <Alert.Root colorPalette="warning">
-            <Alert.Description>
-              {intl.formatMessage(messages.serviceMissing)}
-            </Alert.Description>
-          </Alert.Root>
-        )}
-        {service.status === 'error' && (
-          <Alert.Root colorPalette="critical">
-            <Alert.Description>{service.message}</Alert.Description>
-          </Alert.Root>
-        )}
       </DefaultPage.Content>
     </DefaultPage.Root>
   );

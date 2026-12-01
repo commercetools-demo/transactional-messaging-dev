@@ -4,16 +4,21 @@ import { DeliveryError, type Correlation, type FailureKind } from '../providers/
 import type { Providers } from '../providers';
 import type { ChannelConfiguration } from '../utils/config.utils';
 import { renderSms, SMS_MAX_LENGTH } from '../sms/render-sms';
+import { renderEmailHtml, renderSubject, templateDataOf } from './render-email';
 import { hasSmsConsent } from './consent';
 import type { NotificationContext } from './context';
 import type { Channel } from './keys';
-import { resolveEmailTemplate } from './resolve';
+import { resolveTemplate } from './resolve';
 import type { NotificationMapping } from '../mappings/notification-mapping';
-import { mappingKey } from '../mappings/notification-mapping';
+import type { NotificationTemplate } from '../templates/notification-template';
+import type { TemplateLookup } from '../templates/template-store';
 
 export type SkipReason =
   | 'no-template'
   | 'disabled'
+  | 'mapping-outdated'
+  | 'template-missing'
+  | 'template-invalid'
   | 'no-recipient'
   | 'no-consent'
   | 'channel-not-configured';
@@ -24,7 +29,10 @@ export type ChannelOutcome =
   | { channel: Channel; status: 'failed'; kind: FailureKind; reason: string };
 
 export type DispatchDependencies = {
-  templates: ReadonlyMap<string, NotificationMapping>;
+  mappings: ReadonlyMap<string, NotificationMapping>;
+  /** Keys of mappings from an earlier version (they pointed to SendGrid templates). */
+  outdatedMappings?: ReadonlySet<string>;
+  loadTemplate: (key: string) => Promise<TemplateLookup>;
   providers: Providers;
   channels: ChannelConfiguration;
   /** Localized texts, exposed to templates as `messages`. */
@@ -55,12 +63,24 @@ const runChannel = async (
   }
 };
 
+/** Loads the mapped template and checks it is one for this channel. */
+const templateFor = async (
+  channel: Channel,
+  templateKey: string,
+  deps: DispatchDependencies
+): Promise<NotificationTemplate | ChannelOutcome> => {
+  const lookup = await deps.loadTemplate(templateKey);
+  if (lookup.status === 'missing') return { channel, status: 'skipped', reason: 'template-missing' };
+  if (lookup.status === 'invalid' || lookup.template.channel !== channel) {
+    return { channel, status: 'skipped', reason: 'template-invalid' };
+  }
+  return lookup.template;
+};
+
+const isOutcome = (value: NotificationTemplate | ChannelOutcome): value is ChannelOutcome => 'status' in value;
+
 const sendEmail = async (context: NotificationContext, deps: DispatchDependencies): Promise<ChannelOutcome> => {
-  const resolution = resolveEmailTemplate(
-    context.notification,
-    deps.templates,
-    deps.channels.email?.fallbackTemplateIds ?? {}
-  );
+  const resolution = resolveTemplate(context.notification, 'email', deps.mappings, deps.outdatedMappings);
   if (resolution.type === 'skip') return { channel: 'email', status: 'skipped', reason: resolution.reason };
 
   const provider = deps.providers.email;
@@ -70,23 +90,30 @@ const sendEmail = async (context: NotificationContext, deps: DispatchDependencie
   }
   if (!context.recipients.email) return { channel: 'email', status: 'skipped', reason: 'no-recipient' };
 
-  await provider.send({
-    to: [context.recipients.email],
-    templateId: resolution.sendGridTemplateId,
-    data: { ...(deps.messages ? { messages: deps.messages } : {}), ...context.templateData },
-    correlation: correlationOf(context, deps),
-  });
+  const template = await templateFor('email', resolution.templateKey, deps);
+  if (isOutcome(template)) return template;
+  if (template.channel !== 'email') return { channel: 'email', status: 'skipped', reason: 'template-invalid' };
+
+  const data = templateDataOf(context.templateData, deps.messages);
+  let subject: string;
+  let html: string;
+  try {
+    subject = renderSubject(template.subject, data);
+    html = renderEmailHtml(template.html, data);
+  } catch {
+    return { channel: 'email', status: 'failed', kind: 'permanent', reason: 'template-render-failed' };
+  }
+
+  await provider.send({ to: [context.recipients.email], subject, html, correlation: correlationOf(context, deps) });
   return { channel: 'email', status: 'sent' };
 };
 
 const sendSms = async (context: NotificationContext, deps: DispatchDependencies): Promise<ChannelOutcome> => {
-  const template = deps.templates.get(mappingKey(context.notification, 'sms'));
-  if (!template) return { channel: 'sms', status: 'skipped', reason: 'no-template' };
-  if (!template.enabled) return { channel: 'sms', status: 'skipped', reason: 'disabled' };
+  const resolution = resolveTemplate(context.notification, 'sms', deps.mappings, deps.outdatedMappings);
+  if (resolution.type === 'skip') return { channel: 'sms', status: 'skipped', reason: resolution.reason };
 
   const provider = deps.providers.sms;
-  const templates = deps.providers.smsTemplates;
-  if (!provider || !templates) {
+  if (!provider) {
     logger.warn('SMS channel not configured', { notification: context.notification });
     return { channel: 'sms', status: 'skipped', reason: 'channel-not-configured' };
   }
@@ -95,14 +122,14 @@ const sendSms = async (context: NotificationContext, deps: DispatchDependencies)
     return { channel: 'sms', status: 'skipped', reason: 'no-consent' };
   }
 
-  // Throws a DeliveryError: transient when SendGrid is unreachable, permanent when the template is gone or empty.
-  const source = await templates.fetch(template.templateId);
+  const template = await templateFor('sms', resolution.templateKey, deps);
+  if (isOutcome(template)) return template;
+  if (template.channel !== 'sms') return { channel: 'sms', status: 'skipped', reason: 'template-invalid' };
 
   let body: string;
   try {
-    body = renderSms(source, { ...(deps.messages ? { messages: deps.messages } : {}), ...context.templateData });
+    body = renderSms(template.text, templateDataOf(context.templateData, deps.messages));
   } catch {
-    // A template saved before validation existed. Permanent for SMS only.
     return { channel: 'sms', status: 'failed', kind: 'permanent', reason: 'template-render-failed' };
   }
   if (body.length > SMS_MAX_LENGTH) {

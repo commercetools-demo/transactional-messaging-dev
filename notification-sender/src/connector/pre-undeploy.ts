@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { reportFailure } from './script-failure';
 import { createApiRoot } from '../client/create.client';
 import { deleteSubscription } from './subscription';
 
@@ -7,8 +8,7 @@ async function run(): Promise<void> {
     const removed = await deleteSubscription(createApiRoot());
     process.stdout.write(removed ? 'Subscription removed.\n' : 'No subscription to remove.\n');
   } catch (error) {
-    process.stderr.write(`Pre-undeploy failed: ${(error as Error).message}\n`);
-    process.exitCode = 1;
+    reportFailure('Pre-undeploy', error);
   }
 }
 

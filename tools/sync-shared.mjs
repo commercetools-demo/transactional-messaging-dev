@@ -14,6 +14,8 @@ const SHARED_FILES = [
   'sms/render-sms.ts',
   'notifications/keys.ts',
   'mappings/notification-mapping.ts',
+  'templates/notification-template.ts',
+  'notifications/render-email.ts',
   // Pure builders and sample data. They only import types from @commercetools/platform-sdk.
   { path: 'notifications/template-data.ts', targets: ['notification-manager/src/shared'] },
   { path: 'notifications/samples.ts', targets: ['notification-manager/src/shared'] },

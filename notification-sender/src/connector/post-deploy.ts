@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { reportFailure } from './script-failure';
 import { createApiRoot } from '../client/create.client';
 import { buildDestination } from './destination';
 import { ensureSubscription } from './subscription';
@@ -7,15 +8,19 @@ import { readChannelConfiguration } from '../utils/config.utils';
 
 async function run(): Promise<void> {
   try {
-    // Fail the deployment when a configured channel cannot authenticate (plan §6.7).
-    await validateProviders(readChannelConfiguration());
+    const channels = readChannelConfiguration();
+    const enabled = [channels.email && `email (${channels.email.provider})`, channels.sms && 'SMS (Twilio)']
+      .filter(Boolean)
+      .join(' and ');
+    process.stdout.write(`Channels configured: ${enabled}.\n`);
+    // Fail the deployment when a configured channel cannot authenticate.
+    await validateProviders(channels);
+    process.stdout.write('Provider credentials accepted.\n');
     const destination = buildDestination(process.env);
     const outcome = await ensureSubscription(createApiRoot(), destination);
     process.stdout.write(`Subscription ${outcome}.\n`);
   } catch (error) {
-    // Print only the message: error objects can carry request details.
-    process.stderr.write(`Post-deploy failed: ${(error as Error).message}\n`);
-    process.exitCode = 1;
+    reportFailure('Post-deploy', error);
   }
 }
 

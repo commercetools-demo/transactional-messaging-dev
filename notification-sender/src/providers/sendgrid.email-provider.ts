@@ -34,13 +34,14 @@ export const createSendGridEmailProvider = ({
   mail.setClient(client);
 
   return {
-    async send({ to, templateId, data, correlation }) {
+    async send({ to, subject, html, correlation }) {
       try {
         await withTimeout(
           mail.send({
             from,
-            templateId,
-            personalizations: [{ to, dynamicTemplateData: data }],
+            subject,
+            html,
+            personalizations: [{ to }],
             // String values only; visible in SendGrid's event webhook.
             customArgs: {
               ct_message_id: correlation.messageId,

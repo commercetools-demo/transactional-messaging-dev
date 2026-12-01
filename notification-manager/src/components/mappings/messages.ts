@@ -20,7 +20,7 @@ export default defineMessages({
   emptyState: {
     id: 'Mappings.emptyState',
     defaultMessage:
-      'No mappings yet. Emails use the template IDs configured on the connector, if any. SMS stays off until you add an SMS mapping. Create templates under Templates.',
+      'No mappings yet, so no notification is sent. Create templates under Templates, then add a mapping for each notification and channel you want to send.',
     description: 'Shown when no mapping exists',
   },
   columnNotification: {
@@ -73,6 +73,18 @@ export default defineMessages({
     defaultMessage: 'Disabled',
     description: 'Mapping status',
   },
+  statusOutdated: {
+    id: 'Mappings.statusOutdated',
+    defaultMessage: 'Needs a template',
+    description:
+      'Status of a mapping that still points to a SendGrid template from an earlier version',
+  },
+  outdatedMapping: {
+    id: 'Mappings.outdatedMapping',
+    defaultMessage:
+      'This mapping points to a SendGrid template from an earlier version, and nothing is sent for it. Templates are now stored in the Project: pick one below and save.',
+    description: 'Shown when editing a mapping from an earlier version',
+  },
   statusInvalid: {
     id: 'Mappings.statusInvalid',
     defaultMessage: 'Invalid',
@@ -115,11 +127,6 @@ export default defineMessages({
       'Disabled mappings are never sent. New mappings start disabled.',
     description: 'Hint under the enabled switch',
   },
-  sendGridIdLabel: {
-    id: 'Mappings.sendGridIdLabel',
-    defaultMessage: 'SendGrid dynamic template ID',
-    description: 'Form label for the SendGrid template ID',
-  },
   templateLabel: {
     id: 'Mappings.templateLabel',
     defaultMessage: 'SendGrid template',
@@ -134,25 +141,13 @@ export default defineMessages({
   templatesEmpty: {
     id: 'Mappings.templatesEmpty',
     defaultMessage:
-      'There are no {channel, select, sms {SMS} other {email}} templates in SendGrid yet. Create one under Templates first.',
+      'There are no {channel, select, sms {SMS} other {email}} templates yet. Create one under Templates first.',
     description: 'Shown when the dropdown has no templates',
   },
   templateNotFound: {
     id: 'Mappings.templateNotFound',
-    defaultMessage: '{id} (not found in SendGrid)',
+    defaultMessage: '{id} (template not found)',
     description: 'Option for a mapped template that no longer exists',
-  },
-  templateServiceUnavailable: {
-    id: 'Mappings.templateServiceUnavailable',
-    defaultMessage:
-      'The template service is not reachable, so the SendGrid templates cannot be listed. Enter the template ID instead.',
-    description: 'Shown when the template service cannot be used',
-  },
-  sendGridIdHint: {
-    id: 'Mappings.sendGridIdHint',
-    defaultMessage:
-      'The ID of a dynamic template in your SendGrid account, for example d-0123…',
-    description: 'Hint for the SendGrid template ID',
   },
   save: {
     id: 'Mappings.save',
@@ -220,12 +215,6 @@ export default defineMessages({
   error_required: {
     id: 'Mappings.error.required',
     defaultMessage: 'This field is required.',
-    description: 'Validation',
-  },
-  error_invalidSendGridId: {
-    id: 'Mappings.error.invalidSendGridId',
-    defaultMessage:
-      'Enter a SendGrid template ID in the form d- followed by 32 lowercase hex characters.',
     description: 'Validation',
   },
   error_duplicate: {

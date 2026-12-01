@@ -1,41 +1,36 @@
-import { resolveEmailTemplate } from '../../src/notifications/resolve';
+import { resolveTemplate } from '../../src/notifications/resolve';
 import type { NotificationMapping } from '../../src/mappings/notification-mapping';
 
-const emailTemplate = (enabled: boolean): NotificationMapping => ({
-  schemaVersion: 2,
+const mapping = (enabled: boolean): NotificationMapping => ({
+  schemaVersion: 3,
   notification: 'order-confirmation',
   channel: 'email',
   enabled,
-  templateId: 'd-merchant',
+  templateKey: 'template-1',
 });
 
-const templatesWith = (...items: Array<[string, NotificationMapping]>) => new Map(items);
-const legacy = { 'order-confirmation': 'd-legacy' };
+const mappingsWith = (...items: Array<[string, NotificationMapping]>) => new Map(items);
 
-describe('resolveEmailTemplate', () => {
-  it('uses an enabled merchant template', () => {
+describe('resolveTemplate', () => {
+  it('uses the template of an enabled mapping', () => {
     expect(
-      resolveEmailTemplate('order-confirmation', templatesWith(['order-confirmation-email', emailTemplate(true)]), legacy)
-    ).toEqual({ type: 'template', sendGridTemplateId: 'd-merchant' });
+      resolveTemplate('order-confirmation', 'email', mappingsWith(['order-confirmation-email', mapping(true)]))
+    ).toEqual({ type: 'template', templateKey: 'template-1' });
   });
 
-  it('sends nothing when the merchant disabled the email, even if a legacy id exists', () => {
+  it('sends nothing when the merchant disabled the mapping', () => {
     expect(
-      resolveEmailTemplate('order-confirmation', templatesWith(['order-confirmation-email', emailTemplate(false)]), legacy)
+      resolveTemplate('order-confirmation', 'email', mappingsWith(['order-confirmation-email', mapping(false)]))
     ).toEqual({ type: 'skip', reason: 'disabled' });
   });
 
-  it('falls back to the legacy env template when no merchant template exists', () => {
-    expect(resolveEmailTemplate('order-confirmation', new Map(), legacy)).toEqual({
-      type: 'template',
-      sendGridTemplateId: 'd-legacy',
-    });
+  it('reports a mapping from an earlier version', () => {
+    expect(
+      resolveTemplate('order-confirmation', 'email', new Map(), new Set(['order-confirmation-email']))
+    ).toEqual({ type: 'skip', reason: 'mapping-outdated' });
   });
 
-  it('sends nothing when neither exists', () => {
-    expect(resolveEmailTemplate('order-confirmation', new Map(), {})).toEqual({
-      type: 'skip',
-      reason: 'no-template',
-    });
+  it('sends nothing when there is no mapping', () => {
+    expect(resolveTemplate('order-confirmation', 'email', new Map())).toEqual({ type: 'skip', reason: 'no-template' });
   });
 });
