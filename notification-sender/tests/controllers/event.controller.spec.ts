@@ -121,6 +121,64 @@ describe('POST /notificationSender', () => {
     expect(smsSend).toHaveBeenCalledWith(expect.objectContaining({ to: '+491761234567', body: 'Order 1001' }));
   });
 
+  describe('guest orders missing one recipient', () => {
+    const bothMappings = () =>
+      (loadMappings as jest.Mock).mockResolvedValue(
+        loaded([EMAIL_MAPPING_KEY, EMAIL_MAPPING], ['order-confirmation-sms', SMS_MAPPING])
+      );
+    const outcome = (channel: string) =>
+      (logger.info as jest.Mock).mock.calls.find(
+        ([msg, ctx]) => msg === 'Notification outcome' && ctx?.channel === channel
+      )?.[1];
+
+    it('sends the SMS and skips the email when the order has no email address', async () => {
+      (getOrderById as jest.Mock).mockResolvedValue({ ...order, customerEmail: undefined });
+      bothMappings();
+
+      const response = await post(baseMessage());
+
+      expect(response.status).toBe(204);
+      expect(smsSend).toHaveBeenCalledTimes(1);
+      expect(smsSend).toHaveBeenCalledWith(expect.objectContaining({ to: '+491761234567' }));
+      expect(emailSend).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(outcome('email')).toMatchObject({ status: 'skipped', reason: 'no-recipient' });
+    });
+
+    it('sends the email and skips the SMS when the order has no phone number', async () => {
+      (getOrderById as jest.Mock).mockResolvedValue({
+        ...order,
+        shippingAddress: { country: 'DE' },
+      });
+      bothMappings();
+
+      const response = await post(baseMessage());
+
+      expect(response.status).toBe(204);
+      expect(emailSend).toHaveBeenCalledTimes(1);
+      expect(smsSend).not.toHaveBeenCalled();
+      expect(outcome('sms')).toMatchObject({ status: 'skipped', reason: 'no-recipient' });
+    });
+
+    it('skips both channels, without an error, when the order has neither', async () => {
+      (getOrderById as jest.Mock).mockResolvedValue({
+        ...order,
+        customerEmail: undefined,
+        shippingAddress: { country: 'DE' },
+      });
+      bothMappings();
+
+      const response = await post(baseMessage());
+
+      expect(response.status).toBe(204);
+      expect(emailSend).not.toHaveBeenCalled();
+      expect(smsSend).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(outcome('email')).toMatchObject({ status: 'skipped', reason: 'no-recipient' });
+      expect(outcome('sms')).toMatchObject({ status: 'skipped', reason: 'no-recipient' });
+    });
+  });
+
   it('re-fetches the order and never trusts the payload', async () => {
     (getOrderById as jest.Mock).mockResolvedValue(order);
     await post({ ...baseMessage(), order: { id: 'stale', customerEmail: 'other@example.com' } });

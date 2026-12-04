@@ -26,7 +26,7 @@ The connector writes one log line per channel outcome, with these fields:
 | `notification` | Notification key, for example `order-confirmation`. |
 | `channel` | `email` or `sms`. |
 | `status` | `sent`, `skipped` or `failed`. |
-| `reason` | Why a channel was skipped or failed: `no-template` (no mapping), `disabled`, `mapping-outdated` (a mapping from an earlier version, see [Upgrading](./upgrading.md)), `template-missing`, `template-invalid`, `no-recipient`, `no-consent`, `channel-not-configured`, `template-render-failed`, or the provider status, for example `SendGrid responded 401`. |
+| `reason` | Why a channel was skipped or failed: `no-template` (no mapping), `disabled`, `mapping-outdated` (a mapping from an earlier version, see [Upgrading](./upgrading.md)), `template-missing`, `template-invalid`, `no-recipient` (the order or customer has no email address for email, or no valid mobile or phone number for SMS; the other channel still runs), `no-consent`, `channel-not-configured`, `template-render-failed`, or the provider status, for example `SendGrid responded 401`. |
 | `providerId` | Twilio message SID, for `sent` SMS messages. |
 
 Logs never contain email addresses, phone numbers, names, tokens or message bodies.
