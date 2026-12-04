@@ -1,0 +1,18 @@
+mutation UpdateSubscriptionMessages(
+  $id: String!
+  $version: Long!
+  $messages: [MessageSubscriptionInput!]!
+) {
+  updateSubscription(
+    id: $id
+    version: $version
+    actions: [{ setMessages: { messages: $messages } }]
+  ) {
+    id
+    version
+    messages {
+      resourceTypeId
+      types
+    }
+  }
+}

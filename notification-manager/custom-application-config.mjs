@@ -35,7 +35,7 @@ const config = {
   },
   oAuthScopes: {
     view: ['view_key_value_documents'],
-    manage: ['manage_key_value_documents'],
+    manage: ['manage_key_value_documents', 'manage_subscriptions'],
   },
   headers: {
     csp: {
@@ -61,6 +61,12 @@ const config = {
     {
       uriPath: 'mappings',
       defaultLabel: 'Mappings',
+      labelAllLocales: [],
+      permissions: [PERMISSIONS.View],
+    },
+    {
+      uriPath: 'listening',
+      defaultLabel: 'Listening',
       labelAllLocales: [],
       permissions: [PERMISSIONS.View],
     },
