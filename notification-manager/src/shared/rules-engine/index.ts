@@ -11,3 +11,4 @@ export * from './conditions/path';
 export * from './context/rule-context';
 export * from './rules/rule';
 export * from './rules/select-actions';
+export * from './listening/listening';

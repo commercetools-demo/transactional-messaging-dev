@@ -1,24 +1,8 @@
 import type { ByProjectKeyRequestBuilder, Destination, SubscriptionDraft } from '@commercetools/platform-sdk';
 
-export const SUBSCRIPTION_KEY = 'transactional-messaging-subscription';
+import { SUBSCRIPTION_KEY } from '../rules-engine/listening/listening';
 
-/** Every message type the notification registry handles. Keep in sync with notifications/registry. */
-export const SUBSCRIPTION_MESSAGES: NonNullable<SubscriptionDraft['messages']> = [
-  { resourceTypeId: 'customer', types: ['CustomerCreated'] },
-  { resourceTypeId: 'customer-password-token', types: ['CustomerPasswordTokenCreated'] },
-  {
-    resourceTypeId: 'order',
-    types: [
-      'OrderCreated',
-      'OrderImported',
-      'OrderStateChanged',
-      'OrderStateTransition',
-      'OrderShipmentStateChanged',
-      'ReturnInfoAdded',
-      'ReturnInfoSet',
-    ],
-  },
-];
+export { SUBSCRIPTION_KEY };
 
 const findByKey = async (apiRoot: ByProjectKeyRequestBuilder) => {
   const { body } = await apiRoot
@@ -30,18 +14,20 @@ const findByKey = async (apiRoot: ByProjectKeyRequestBuilder) => {
 
 /**
  * Creates the subscription, or updates its destination and messages in place.
- * Updating in place avoids the window where no subscription exists.
+ * Updating in place avoids the window where no subscription exists. postDeploy is the ONLY caller allowed to
+ * change the destination (Connect owns it); the Merchant Center only ever sends setMessages.
  */
 export const ensureSubscription = async (
   apiRoot: ByProjectKeyRequestBuilder,
-  destination: Destination
+  destination: Destination,
+  messages: NonNullable<SubscriptionDraft['messages']>
 ): Promise<'created' | 'updated'> => {
   const existing = await findByKey(apiRoot);
   if (!existing) {
     await apiRoot
       .subscriptions()
       .post({
-        body: { key: SUBSCRIPTION_KEY, destination, messages: SUBSCRIPTION_MESSAGES },
+        body: { key: SUBSCRIPTION_KEY, destination, messages },
       })
       .execute();
     return 'created';
@@ -55,7 +41,7 @@ export const ensureSubscription = async (
         version: existing.version,
         actions: [
           { action: 'changeDestination', destination },
-          { action: 'setMessages', messages: SUBSCRIPTION_MESSAGES },
+          { action: 'setMessages', messages },
         ],
       },
     })
