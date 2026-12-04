@@ -170,7 +170,7 @@ describe('POST /notificationSender', () => {
 
       const response = await post(baseMessage());
 
-      expect(response.status).toBe(200); // nothing was sent, and retrying cannot help
+      expect(response.status).toBe(204);
       expect(emailSend).not.toHaveBeenCalled();
       expect(smsSend).not.toHaveBeenCalled();
       expect(logger.error).not.toHaveBeenCalled();
