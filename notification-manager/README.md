@@ -32,5 +32,5 @@ The application needs the **View** permission to open, and **Manage** to change 
 - The application talks only to the commercetools API. There is no other service to run.
 - Parts (reusable MJML that templates pull in with `<mj-include>`) are resolved before the MJML is compiled, and saving a part recompiles and saves the templates that use it.
 - The preview renders with the connector's own renderer (`src/shared/notifications/render-email.ts`), so it shows what is sent.
-- `src/shared/` holds generated copies of the renderers, the notification keys and the template and mapping schemas. Don't edit them here. Edit them in `notification-sender/src`, then run `npm run sync:shared` from the repository root.
+- `src/shared/` holds generated copies of the renderers, the notification keys, the template and mapping schemas, the rules engine (`rules-engine/`) and the condition builder (`rule-builder/`). Don't edit them here. Edit them in `notification-sender/src`, `packages/notification-rules` or `packages/rule-builder`, then run `npm run sync:shared` from the repository root.
 - Don't add `@commercetools-uikit` packages. The application uses Nimbus only.

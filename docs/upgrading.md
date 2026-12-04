@@ -2,6 +2,22 @@
 
 Breaking changes between versions, and what to do before you deploy a new one.
 
+## From version 2.0.x
+
+Nothing changes when you deploy: the connector stays in **mappings mode** and sends what version 2 sent. With no `transactional-messaging-settings/listening` object, the deployment uses the message types version 2 listened to, so the Subscription's messages are unchanged. There is no `routing` object, which means mappings mode.
+
+To move to rules:
+
+1. Open Merchant Center → Rules and choose **Convert mappings to rules**. This creates one rule per notification, adds their message types to Listening and switches to rules mode. Mappings are kept.
+2. Place an order and change a shipment state to check that the same notifications are sent.
+3. To go back, choose **Switch back to mappings**. Rules stay stored.
+
+Notes:
+
+- The custom application needs the new scope `view_states`. Merchant Center asks for it when the new version is installed; see [Deployment](./deployment.md#scopes).
+- Listening is now managed in the Merchant Center. Once you have saved it there, each deployment applies that list to the Subscription instead of the built-in one.
+- Mappings mode is deprecated and will be removed in a future major version.
+
 ## From version 1.0.x of this connector
 
 Templates moved from SendGrid into your Project. These changes are breaking:

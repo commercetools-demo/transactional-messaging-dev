@@ -1,6 +1,6 @@
 {
   "name": "@commercetools-labs/notification-manager",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "",
   "private": true,
   "scripts": {
@@ -72,5 +72,8 @@
     "prettier": "^2.8.8",
     "typescript": "~5.9.3"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "websocket-driver": "^0.8.3"
+  }
 }

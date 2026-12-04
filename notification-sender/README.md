@@ -53,6 +53,8 @@ The connector re-fetches the order by `resource.id`, so the payload need not be 
 | `src/providers/` | The SendGrid, Resend and Twilio providers, and their error classification. |
 | `src/mappings/` | Loading the merchant's mappings from Custom Objects. |
 | `src/sms/` | SMS rendering, phone number normalisation. |
+| `src/rules/` | Loading rules from Custom Objects, and the routing and listening settings (`src/settings/`). |
+| `src/rules-engine/` | Generated copy of `packages/notification-rules` (conditions, fields, selecting actions). Do not edit it here. |
 | `src/connector/` | Subscription management and the deployment checks. |
 
 Logs carry identifiers only. Don't add email addresses, phone numbers, names or message bodies to log lines.
