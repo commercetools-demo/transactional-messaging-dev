@@ -7,7 +7,9 @@ import { renderSms, SMS_MAX_LENGTH } from '../sms/render-sms';
 import { renderEmailHtml, renderSubject, templateDataOf } from './render-email';
 import { hasSmsConsent } from './consent';
 import type { NotificationContext } from './context';
-import type { Channel } from './keys';
+import { isNotificationKey, type Channel } from './keys';
+import { templateFitsTrigger } from '../rules-engine/catalog/data-profiles';
+import type { SupportedResourceType } from '../rules-engine/catalog/message-types';
 import { resolveTemplate } from './resolve';
 import type { NotificationMapping } from '../mappings/notification-mapping';
 import type { NotificationTemplate } from '../templates/notification-template';
@@ -21,17 +23,17 @@ export type SkipReason =
   | 'template-invalid'
   | 'no-recipient'
   | 'no-consent'
-  | 'channel-not-configured';
+  | 'channel-not-configured'
+  | 'no-rule'
+  | 'template-not-for-message';
 
 export type ChannelOutcome =
   | { channel: Channel; status: 'sent'; providerId?: string }
   | { channel: Channel; status: 'skipped'; reason: SkipReason }
   | { channel: Channel; status: 'failed'; kind: FailureKind; reason: string };
 
-export type DispatchDependencies = {
-  mappings: ReadonlyMap<string, NotificationMapping>;
-  /** Keys of mappings from an earlier version (they pointed to SendGrid templates). */
-  outdatedMappings?: ReadonlySet<string>;
+/** What sending one template needs. Rules mode passes only this. */
+export type SendDependencies = {
   loadTemplate: (key: string) => Promise<TemplateLookup>;
   providers: Providers;
   channels: ChannelConfiguration;
@@ -41,14 +43,26 @@ export type DispatchDependencies = {
   resourceId: string;
 };
 
-const correlationOf = (context: NotificationContext, deps: DispatchDependencies): Correlation => ({
+export type DispatchDependencies = SendDependencies & {
+  mappings: ReadonlyMap<string, NotificationMapping>;
+  /** Keys of mappings from an earlier version (they pointed to SendGrid templates). */
+  outdatedMappings?: ReadonlySet<string>;
+};
+
+/**
+ * Rules mode only: the message the template is sent for. A template written for a data profile that does not
+ * fit the message (for example after the template was edited) is skipped, never sent with missing variables.
+ */
+export type TemplateFit = { resourceTypeId: SupportedResourceType; messageType: string };
+
+const correlationOf = (context: NotificationContext, deps: SendDependencies): Correlation => ({
   messageId: deps.messageId,
   resourceId: deps.resourceId,
   notification: context.notification,
 });
 
 /** Runs one channel. A failure in one channel never prevents the other channel from running. */
-const runChannel = async (
+export const runChannel = async (
   channel: Channel,
   send: () => Promise<ChannelOutcome>
 ): Promise<ChannelOutcome> => {
@@ -67,7 +81,7 @@ const runChannel = async (
 const templateFor = async (
   channel: Channel,
   templateKey: string,
-  deps: DispatchDependencies
+  deps: SendDependencies
 ): Promise<NotificationTemplate | ChannelOutcome> => {
   const lookup = await deps.loadTemplate(templateKey);
   if (lookup.status === 'missing') return { channel, status: 'skipped', reason: 'template-missing' };
@@ -77,12 +91,25 @@ const templateFor = async (
   return lookup.template;
 };
 
+const fitsMessage = (template: NotificationTemplate, fit: TemplateFit): boolean =>
+  templateFitsTrigger(template.notification, { resourceTypeId: fit.resourceTypeId, messageTypes: [fit.messageType] });
+
 const isOutcome = (value: NotificationTemplate | ChannelOutcome): value is ChannelOutcome => 'status' in value;
 
 const sendEmail = async (context: NotificationContext, deps: DispatchDependencies): Promise<ChannelOutcome> => {
+  if (!isNotificationKey(context.notification)) return { channel: 'email', status: 'skipped', reason: 'no-template' };
   const resolution = resolveTemplate(context.notification, 'email', deps.mappings, deps.outdatedMappings);
   if (resolution.type === 'skip') return { channel: 'email', status: 'skipped', reason: resolution.reason };
+  return sendEmailTemplate(context, resolution.templateKey, deps);
+};
 
+/** Sends one email template, whichever way it was chosen (mapping or rule). */
+export const sendEmailTemplate = async (
+  context: NotificationContext,
+  templateKey: string,
+  deps: SendDependencies,
+  fit?: TemplateFit
+): Promise<ChannelOutcome> => {
   const provider = deps.providers.email;
   if (!provider) {
     logger.warn('Email channel not configured', { notification: context.notification });
@@ -90,9 +117,10 @@ const sendEmail = async (context: NotificationContext, deps: DispatchDependencie
   }
   if (!context.recipients.email) return { channel: 'email', status: 'skipped', reason: 'no-recipient' };
 
-  const template = await templateFor('email', resolution.templateKey, deps);
+  const template = await templateFor('email', templateKey, deps);
   if (isOutcome(template)) return template;
   if (template.channel !== 'email') return { channel: 'email', status: 'skipped', reason: 'template-invalid' };
+  if (fit && !fitsMessage(template, fit)) return { channel: 'email', status: 'skipped', reason: 'template-not-for-message' };
 
   const data = templateDataOf(context.templateData, deps.messages);
   let subject: string;
@@ -109,9 +137,19 @@ const sendEmail = async (context: NotificationContext, deps: DispatchDependencie
 };
 
 const sendSms = async (context: NotificationContext, deps: DispatchDependencies): Promise<ChannelOutcome> => {
+  if (!isNotificationKey(context.notification)) return { channel: 'sms', status: 'skipped', reason: 'no-template' };
   const resolution = resolveTemplate(context.notification, 'sms', deps.mappings, deps.outdatedMappings);
   if (resolution.type === 'skip') return { channel: 'sms', status: 'skipped', reason: resolution.reason };
+  return sendSmsTemplate(context, resolution.templateKey, deps);
+};
 
+/** Sends one SMS template, whichever way it was chosen. Consent is always checked here, never by a rule. */
+export const sendSmsTemplate = async (
+  context: NotificationContext,
+  templateKey: string,
+  deps: SendDependencies,
+  fit?: TemplateFit
+): Promise<ChannelOutcome> => {
   const provider = deps.providers.sms;
   if (!provider) {
     logger.warn('SMS channel not configured', { notification: context.notification });
@@ -122,9 +160,10 @@ const sendSms = async (context: NotificationContext, deps: DispatchDependencies)
     return { channel: 'sms', status: 'skipped', reason: 'no-consent' };
   }
 
-  const template = await templateFor('sms', resolution.templateKey, deps);
+  const template = await templateFor('sms', templateKey, deps);
   if (isOutcome(template)) return template;
   if (template.channel !== 'sms') return { channel: 'sms', status: 'skipped', reason: 'template-invalid' };
+  if (fit && !fitsMessage(template, fit)) return { channel: 'sms', status: 'skipped', reason: 'template-not-for-message' };
 
   let body: string;
   try {

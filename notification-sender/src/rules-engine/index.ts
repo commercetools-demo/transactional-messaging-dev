@@ -12,3 +12,4 @@ export * from './context/rule-context';
 export * from './rules/rule';
 export * from './rules/select-actions';
 export * from './listening/listening';
+export * from './settings/routing';

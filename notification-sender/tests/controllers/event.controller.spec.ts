@@ -8,6 +8,9 @@ import { loadMappings } from '../../src/mappings/mapping-store';
 import { loadTemplate } from '../../src/templates/template-store';
 import { getProviders } from '../../src/providers';
 import { DeliveryError } from '../../src/providers/types';
+import { loadRoutingSettings } from '../../src/settings/settings-store';
+import { loadRules } from '../../src/rules/rule-store';
+import { getStateById } from '../../src/ctp/state';
 
 jest.mock('../../src/utils/logger.utils', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -28,6 +31,9 @@ jest.mock('../../src/utils/localization.utils', () => ({
   formatLocalizedString: jest.fn(),
 }));
 jest.mock('../../src/providers', () => ({ getProviders: jest.fn() }));
+jest.mock('../../src/settings/settings-store', () => ({ loadRoutingSettings: jest.fn() }));
+jest.mock('../../src/rules/rule-store', () => ({ loadRules: jest.fn() }));
+jest.mock('../../src/ctp/state', () => ({ getStateById: jest.fn() }));
 
 const emailSend = jest.fn();
 const smsSend = jest.fn();
@@ -83,6 +89,7 @@ describe('POST /notificationSender', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     emailSend.mockResolvedValue(undefined);
+    (loadRoutingSettings as jest.Mock).mockResolvedValue({ schemaVersion: 1, mode: 'mappings' });
     smsSend.mockResolvedValue({ sid: 'SM1' });
     (getProviders as jest.Mock).mockReturnValue({ email: { send: emailSend }, sms: { send: smsSend } });
     (loadMappings as jest.Mock).mockResolvedValue(loaded([EMAIL_MAPPING_KEY, EMAIL_MAPPING]));
@@ -252,6 +259,131 @@ describe('POST /notificationSender', () => {
     expect(logged).not.toContain('+491761234567');
     expect(logged).not.toContain('Jane');
   });
+
+  describe('rules mode', () => {
+    const rule = (overrides: Record<string, unknown>) => ({
+      schemaVersion: 1,
+      name: 'rule',
+      enabled: true,
+      priority: 10,
+      trigger: { resourceTypeId: 'order', messageTypes: ['OrderCreated'] },
+      condition: { kind: 'group', id: 'root', combinator: 'and', conditions: [] },
+      actions: [{ channel: 'email', templateKey: 'email-template' }],
+      ...overrides,
+    });
+    const phoneIsSet = {
+      kind: 'group',
+      id: 'root',
+      combinator: 'and',
+      conditions: [{ kind: 'comparison', id: 'c1', field: 'recipient.phone', operator: 'isSet' }],
+    };
+    const useRules = (...rules: Array<[string, unknown]>) => {
+      (loadRoutingSettings as jest.Mock).mockResolvedValue({ schemaVersion: 1, mode: 'rules' });
+      (loadRules as jest.Mock).mockResolvedValue({
+        rules: rules.map(([key, value]) => ({ key, rule: value })),
+        invalidKeys: [],
+      });
+    };
+    const infoCall = (message: string) => (logger.info as jest.Mock).mock.calls.find(([m]) => m === message)?.[1];
+
+    beforeEach(() => {
+      (getOrderById as jest.Mock).mockResolvedValue({ ...order, customerEmail: undefined });
+      (getStateById as jest.Mock).mockResolvedValue({ key: 'picking' });
+    });
+
+    it('sends the SMS of a matching rule and skips the email without a rule', async () => {
+      useRules(['sms-rule', rule({ condition: phoneIsSet, actions: [{ channel: 'sms', templateKey: 'sms-template' }] })]);
+      const response = await post(baseMessage());
+      expect(response.status).toBe(204);
+      expect(smsSend).toHaveBeenCalledWith(expect.objectContaining({ to: '+491761234567', body: 'Order 1001' }));
+      expect(emailSend).not.toHaveBeenCalled();
+      expect(infoCall('Rules evaluated')).toMatchObject({
+        matched: ['sms-rule'],
+        selections: [{ channel: 'sms', ruleKey: 'sms-rule', templateKey: 'sms-template' }],
+      });
+    });
+
+    it('never logs the email address or phone number', async () => {
+      useRules(['sms-rule', rule({ condition: phoneIsSet, actions: [{ channel: 'sms', templateKey: 'sms-template' }] })]);
+      (getOrderById as jest.Mock).mockResolvedValue(order);
+      await post(baseMessage());
+      const logged = JSON.stringify([(logger.info as jest.Mock).mock.calls, (logger.warn as jest.Mock).mock.calls]);
+      expect(logged).not.toContain('jane@example.com');
+      expect(logged).not.toContain('491761234567');
+    });
+
+    it('skips both channels with no-rule when nothing matches', async () => {
+      useRules(['sms-rule', rule({ trigger: { resourceTypeId: 'order', messageTypes: ['OrderStateChanged'] } })]);
+      const response = await post(baseMessage());
+      expect(response.status).toBe(204);
+      expect(emailSend).not.toHaveBeenCalled();
+      expect(smsSend).not.toHaveBeenCalled();
+      const outcomes = (logger.info as jest.Mock).mock.calls.filter(([m]) => m === 'Notification outcome').map(([, c]) => c);
+      expect(outcomes).toEqual([
+        expect.objectContaining({ channel: 'email', status: 'skipped', reason: 'no-rule' }),
+        expect.objectContaining({ channel: 'sms', status: 'skipped', reason: 'no-rule' }),
+      ]);
+    });
+
+    it('handles a message type that has no dedicated handler through the generic profile', async () => {
+      (loadTemplate as jest.Mock).mockImplementation(async (key: string) => ({
+        status: 'found',
+        template: { ...(TEMPLATES[key] as object), notification: 'order-event', subject: '{{messageType}} {{orderNumber}}' },
+      }));
+      (getOrderById as jest.Mock).mockResolvedValue(order);
+      useRules(['any', rule({ trigger: { resourceTypeId: 'order', messageTypes: ['OrderPaymentStateChanged'] } })]);
+      const response = await post(baseMessage({ type: 'OrderPaymentStateChanged' }));
+      expect(response.status).toBe(204);
+      expect(emailSend).toHaveBeenCalledWith(expect.objectContaining({ subject: 'OrderPaymentStateChanged 1001' }));
+    });
+
+    it('skips a template written for another data profile', async () => {
+      (getOrderById as jest.Mock).mockResolvedValue(order);
+      (loadTemplate as jest.Mock).mockImplementation(async (key: string) => ({
+        status: 'found',
+        template: { ...(TEMPLATES[key] as object), notification: 'customer-event' },
+      }));
+      useRules(['r', rule({})]);
+      await post(baseMessage());
+      expect(emailSend).not.toHaveBeenCalled();
+      const outcome = (logger.info as jest.Mock).mock.calls.find(([m, c]) => m === 'Notification outcome' && c.channel === 'email');
+      expect(outcome?.[1]).toMatchObject({ reason: 'template-not-for-message' });
+    });
+
+    it('matches a state transition by the keys of the two states', async () => {
+      (loadTemplate as jest.Mock).mockImplementation(async (key: string) => ({
+        status: 'found',
+        template: { ...(TEMPLATES[key] as object), notification: 'order-state-change' },
+      }));
+      (getOrderById as jest.Mock).mockResolvedValue(order);
+      (getStateById as jest.Mock).mockImplementation(async (id: string) => ({ key: id === 's1' ? 'picking' : 'shipped', name: {} }));
+      const transition = {
+        kind: 'group',
+        id: 'root',
+        combinator: 'and',
+        conditions: [
+          { kind: 'comparison', id: 'a', field: 'change.from', operator: 'equals', value: 'picking' },
+          { kind: 'comparison', id: 'b', field: 'change.to', operator: 'equals', value: 'shipped' },
+        ],
+      };
+      useRules(['t', rule({ trigger: { resourceTypeId: 'order', messageTypes: ['OrderStateTransition'] }, condition: transition })]);
+      const message = baseMessage({ type: 'OrderStateTransition', state: { typeId: 'state', id: 's2' }, oldState: { typeId: 'state', id: 's1' } });
+      await post(message);
+      expect(emailSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('acknowledges a message type outside the catalog with 200', async () => {
+      useRules();
+      const response = await post(baseMessage({ type: 'ProductPublished', resource: { typeId: 'product', id: 'p-1' } }));
+      expect(response.status).toBe(200);
+    });
+
+    it('does not consult mappings in rules mode', async () => {
+      useRules();
+      await post(baseMessage());
+      expect(loadMappings).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('routes', () => {
@@ -266,4 +398,5 @@ describe('routes', () => {
     expect(response.status).toBe(404);
     expect(response.body).toEqual({ message: 'Path not found.' });
   });
+
 });

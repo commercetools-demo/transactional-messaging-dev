@@ -4,13 +4,6 @@ import { logger } from '../utils/logger.utils';
 import { decodeEnvelope, InvalidEnvelopeError } from '../events/envelope';
 import { isSelfCreated } from '../events/self-change';
 import { classifyError } from '../errors/classify';
-import { handleOrderCreatedMessage } from '../handlers/order-confirmation.handler';
-import { handleOrderStateChanged } from '../handlers/order-state-change.handler';
-import { handleOrderStateTransitioned } from '../handlers/order-state-transitioned.handler';
-import { handleShipmentStateChanged } from '../handlers/shipment-state-change.handler';
-import { handleReturnInfo } from '../handlers/order-refund.handler';
-import { handleCustomerCreated } from '../handlers/customer-registration.handler';
-import { handleCustomerPasswordTokenCreated } from '../handlers/customer-password-token-creation.handler';
 import { readChannelConfiguration } from '../utils/config.utils';
 import { loadAdditionalLocalizations } from '../utils/localization.utils';
 import { getProject } from '../ctp/project';
@@ -18,30 +11,12 @@ import { loadMappings } from '../mappings/mapping-store';
 import { loadTemplate } from '../templates/template-store';
 import { getProviders } from '../providers';
 import { decideAck, dispatchNotification, type ChannelOutcome } from '../notifications/dispatch';
-import type { NotificationContext } from '../notifications/context';
-
-const buildContext = (message: Message, languages: string[]): Promise<NotificationContext | undefined> => {
-  switch (message.type) {
-    case 'CustomerCreated':
-      return handleCustomerCreated(message, languages);
-    case 'CustomerPasswordTokenCreated':
-      return handleCustomerPasswordTokenCreated(message, languages);
-    case 'OrderImported':
-    case 'OrderCreated':
-      return handleOrderCreatedMessage(message, languages);
-    case 'OrderStateChanged':
-      return handleOrderStateChanged(message, languages);
-    case 'OrderShipmentStateChanged':
-      return handleShipmentStateChanged(message, languages);
-    case 'OrderStateTransition':
-      return handleOrderStateTransitioned(message, languages);
-    case 'ReturnInfoAdded':
-    case 'ReturnInfoSet':
-      return handleReturnInfo(message, languages);
-    default:
-      return Promise.resolve(undefined);
-  }
-};
+import { buildDedicatedContext } from '../notifications/build-data';
+import { dispatchByRules } from '../notifications/rule-dispatch';
+import { loadRoutingSettings } from '../settings/settings-store';
+import { loadRules } from '../rules/rule-store';
+import { loadMessageSubject } from '../subjects/load-subject';
+import { isSupportedMessageType } from '../rules-engine/catalog/message-types';
 
 const logOutcome = (base: Record<string, unknown>, outcome: ChannelOutcome) => {
   const fields: Record<string, unknown> = { ...base, channel: outcome.channel, status: outcome.status };
@@ -52,6 +27,50 @@ const logOutcome = (base: Record<string, unknown>, outcome: ChannelOutcome) => {
   } else {
     logger.info('Notification outcome', fields);
   }
+};
+
+/** Rules mode: any catalog message, evaluated against the rules stored in the Project. */
+const handleByRules = async (
+  message: Message,
+  log: Record<string, unknown>,
+  languages: string[],
+  response: Response
+) => {
+  if (!isSupportedMessageType(message.type)) {
+    logger.info('Message type not supported', log);
+    response.status(200).send();
+    return;
+  }
+  const subject = await loadMessageSubject(message);
+  if (!subject) {
+    logger.info('Resource no longer exists', log);
+    response.status(200).send();
+    return;
+  }
+  const { rules, invalidKeys } = await loadRules();
+  const { outcomes, evaluations, selections } = await dispatchByRules({
+    message,
+    subject,
+    rules,
+    languages,
+    loadMessages: (locale) => loadAdditionalLocalizations(message.type, locale, languages, true),
+    deps: {
+      loadTemplate,
+      providers: getProviders(),
+      channels: readChannelConfiguration(),
+      messageId: message.id,
+      resourceId: message.resource.id,
+    },
+  });
+  // Rule keys, template keys and outcomes only: never the context, the trace values or the template data.
+  logger.info('Rules evaluated', {
+    ...log,
+    matched: evaluations.filter((e) => e.result === 'matched').map((e) => e.key),
+    selections: selections.map(({ channel, ruleKey, templateKey }) => ({ channel, ruleKey, templateKey })),
+    invalidRules: invalidKeys,
+  });
+  outcomes.forEach((outcome) => logOutcome(log, outcome));
+  response.status(decideAck(outcomes)).send();
 };
 
 /**
@@ -90,7 +109,12 @@ export const post = async (request: Request, response: Response) => {
 
   try {
     const { languages } = await getProject();
-    const context = await buildContext(message, languages);
+    const routing = await loadRoutingSettings();
+    if (routing.mode === 'rules') {
+      await handleByRules(message, log, languages, response);
+      return;
+    }
+    const context = await buildDedicatedContext(message, languages);
     if (!context) {
       logger.info('No notification configured for message type', log);
       response.status(200).send();
