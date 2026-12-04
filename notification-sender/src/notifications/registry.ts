@@ -1,19 +1,15 @@
+import { PROFILE_BY_MESSAGE_TYPE } from '../rules-engine/catalog/data-profiles';
+import { isNotificationKey } from './keys';
 import type { NotificationKey } from './keys';
 
 export * from './keys';
 
-/** One place that maps commercetools message types to notification keys. */
-export const NOTIFICATION_BY_MESSAGE_TYPE: Readonly<Record<string, NotificationKey>> = {
-  CustomerCreated: 'customer-registration',
-  CustomerPasswordTokenCreated: 'customer-password-reset',
-  OrderCreated: 'order-confirmation',
-  OrderImported: 'order-confirmation',
-  OrderStateChanged: 'order-state-change',
-  OrderStateTransition: 'order-state-change',
-  OrderShipmentStateChanged: 'shipment-state-change',
-  ReturnInfoAdded: 'order-refund',
-  ReturnInfoSet: 'order-refund',
-};
+/** Message types with a dedicated notification: the dedicated data profiles, from the shared rules engine. */
+export const NOTIFICATION_BY_MESSAGE_TYPE: Readonly<Record<string, NotificationKey>> = Object.fromEntries(
+  Object.entries(PROFILE_BY_MESSAGE_TYPE).filter((entry): entry is [string, NotificationKey] =>
+    isNotificationKey(entry[1])
+  )
+);
 
 export const notificationForMessageType = (messageType: string): NotificationKey | undefined =>
   Object.prototype.hasOwnProperty.call(NOTIFICATION_BY_MESSAGE_TYPE, messageType)
