@@ -22,8 +22,11 @@ Out of scope: new channels, new resource types, deleting the Mappings page (it s
 
 ## Step 1: scopes and routes
 
-1. `custom-application-config.mjs`, `oAuthScopes.view`: add `'view_states'` (order States for transition
-   conditions), `'view_orders'` and `'view_customers'` (the test panel loads a real order or customer).
+1. `custom-application-config.mjs`: add `'view_states'` to `oAuthScopes.view` (order States for transition
+   conditions). Add `'view_orders'` and `'view_customers'` to `oAuthScopes.manage`, **not** `view`: the app's View
+   permission would otherwise give every user with access to this app read access to all orders and customers,
+   even when their Merchant Center role cannot see them elsewhere. Consequence: testing a rule against a **real**
+   order or customer needs the Manage permission; testing against samples works with View.
    `manage_subscriptions` was added in phase 2.
 2. `submenuLinks`: add `rules` **first**, then templates, listening, localizations, mappings.
 3. `src/routes.tsx`: `rules` route; redirect the app root to `rules` instead of `templates`.
@@ -142,9 +145,9 @@ code the connector runs.
 1. **Choose the input**:
    - *Sample*: the shared samples (`src/shared/notifications/samples.ts`) for the trigger's first message type's
      profile.
-   - *Real order*: an order number input; load the order with GraphQL (`order(orderNumber: …)`), and its
+   - *Real order* (Manage permission only, see Step 1): an order number input; load the order with GraphQL (`order(orderNumber: …)`), and its
      customer if it has one.
-   - *Real customer*: an email input; load with GraphQL `customers(where: "email=\"…\"")`.
+   - *Real customer* (Manage permission only): an email input; load with GraphQL `customers(where: "email=\"…\"")`.
    - For `OrderStateChanged`, `OrderShipmentStateChanged` and `OrderPaymentStateChanged`: two `Select`s "from"
      and "to" with the enum values. For `OrderStateTransition`: two `Select`s from `useOrderStates()`.
    - A `Checkbox` "Customer has given SMS consent". The consent field name is a connector setting the Merchant

@@ -97,7 +97,7 @@ These are open. Each plan says which default it assumes; change the plan if you 
 
 | # | Decision | Default the plans assume | Why it matters |
 |---|---|---|---|
-| D1 | **npm scope** for the two packages, and whether to publish at all | Not published yet: the packages are vendored into the apps by `tools/sync-shared.mjs`. Publishing is an optional step in plans 1 and 4. `@ct-demos` is the scope the pre-sales team already publishes to; `@commercetools-labs` would be the public-repo scope | Connect builds each app on its own from its own folder, so a workspace or `file:` dependency does not resolve. A package must either come from a registry or be copied into the app |
+| D1 | **npm scope** for the two packages, and whether to publish at all | Not published yet: the packages are vendored into the apps by `tools/sync-shared.mjs`. Publishing is an optional step in plans 1 and 4. Pick a scope you control on npm; the package names in the plans use `@commercetools-labs` as a placeholder | Connect builds each app on its own from its own folder, so a workspace or `file:` dependency does not resolve. A package must either come from a registry or be copied into the app |
 | D2 | **Which rules fire** when several match | *First match per channel*: rules are evaluated by priority; the first matching rule that has an email action sends the email, the first matching rule that has an SMS action sends the SMS | Decides whether a merchant can write "VIP customers get template A, everyone else gets template B" (first match) or gets both (all match) |
 | D3 | **Supported resource types** in the first release | `order`, `customer`, `customer-password-token`. These need only the scopes the connector already has (`view_orders`, `manage_customers`). `customer-email-token` is left out until we decide whether templates may receive the token value | Every other resource type needs a new scope and fetch code (a redeploy) |
 | D4 | **Condition storage format** | Our own small JSON tree (plan 1). Not JSONLogic, not a third-party format | Our format has exactly the operators we support, so the evaluator, the validator and the builder agree. Plan 4 lists the trade-off against adopting a third-party builder |
@@ -132,13 +132,30 @@ These are open. Each plan says which default it assumes; change the plan if you 
 ## Syncing to the public repository
 
 The public repository is the `public` remote in this clone, with pushes disabled
-(`git remote set-url --push public DISABLED`). When a version is ready:
+(`git remote set-url --push public DISABLED`).
 
-1. Create a branch from the dev fork's `main` and delete `docs/plans/`.
-2. Run the labs publish gate on that branch (see the `commercetools-labs-publish` skill).
-3. Push that branch to a fork or branch you are allowed to open pull requests from, and open a pull request
-   against `commercetools/transactional-messaging` with `behnamt` as reviewer. Never push to its `main`
-   directly.
+**Do not branch from the dev fork's `main`.** Its history contains every commit that touched `docs/plans/`, and a
+pull request carries that history into the public repository, where the plans would stay readable even after the
+folder is deleted. Build **one new commit on top of the public `main`** instead:
+
+```bash
+git fetch public && git fetch origin
+git switch -c sync/vX.Y.Z public/main
+git checkout origin/main -- . ':!docs/plans'     # the dev tree, without the plans
+git status --short                              # review: only intended changes, no docs/plans
+git commit -m "vX.Y.Z: <summary>"
+```
+
+Then:
+
+1. Check that nothing under `docs/plans/` is in the commit: `git show --stat HEAD | grep docs/plans` prints nothing.
+2. Files deleted in the dev fork are not deleted by `git checkout`. Compare with
+   `git diff --name-status public/main origin/main -- . ':!docs/plans'` and `git rm` what the dev fork removed.
+3. Run the labs publish gate on this branch. It scans the commit and its ancestors for secrets, customer names and
+   internal infrastructure; fix findings by amending this one commit before pushing.
+4. Push the branch somewhere you can open pull requests from, and open the pull request with
+   `gh pr create --repo commercetools/transactional-messaging --base main`, with `behnamt` as reviewer. Never push
+   to the public `main` directly.
 
 ## Glossary
 

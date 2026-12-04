@@ -168,8 +168,8 @@ notification-manager/
    [PERMISSIONS.View] }` to `submenuLinks`, and the route in `src/routes.tsx` (copy the pattern of the
    `mappings` route).
 3. **GraphQL.** Copy and trim from the visualizer
-   (`visualizer/src/hooks/use-subscriptions-connector/fetch.graphql`, `update.graphql` and
-   `fragments/subscription-fragment.graphql`, MIT). We need only:
+   ([`src/hooks/use-subscriptions-connector/`](https://github.com/commercetools/visualizer/blob/main/visualizer/src/hooks/use-subscriptions-connector): `fetch.graphql`, `update.graphql` and
+   `fragments/subscription-fragment.graphql`, in the public `commercetools/visualizer` repository, MIT). We need only:
    ```graphql
    query GetSubscription($key: String!) {
      subscription(key: $key) {

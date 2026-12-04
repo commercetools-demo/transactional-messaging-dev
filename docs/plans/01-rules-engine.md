@@ -116,7 +116,7 @@ export const isChannel = (value: unknown): value is Channel =>
 
 `src/catalog/message-types.ts` lists what the connector can handle. Copy the per-resource message type
 lists for `order`, `customer` and `customer-password-token` from the visualizer
-(`visualizer/src/components/subscriptions/subscription-messages-form/subscription-message-types.ts`, MIT,
+([`subscription-message-types.ts`](https://github.com/commercetools/visualizer/blob/main/visualizer/src/components/subscriptions/subscription-messages-form/subscription-message-types.ts) in the public `commercetools/visualizer` repository, MIT,
 same copyright holder; keep a comment saying where they came from and when). Do **not** copy the other
 resource types: the connector cannot fetch them (decision D3).
 
@@ -554,10 +554,19 @@ Then make the **existing** shared files use the package, so there is one source 
 
 ## Step 10 (only if decision D1 says publish)
 
-Follow the `presales:npm-trusted-publishing` skill: a GitHub Actions workflow in the dev fork that builds the
-package with `tsc` to `dist/` (CommonJS and `.d.ts`) and publishes on a tag `notification-rules-v*`. Set
-`"private": false`, `"main": "dist/index.js"`, `"types": "dist/index.d.ts"`, `"files": ["dist"]`. The apps
-keep using the vendored copy until a later phase switches them to the published version; do not do both at
+Publish from GitHub Actions with npm trusted publishing (OIDC), so no npm token is stored anywhere:
+
+1. On npmjs.com, in the package's settings, add a trusted publisher: this GitHub repository and the workflow file
+   name below. (For a package that does not exist yet, publish `0.0.0` once by hand, then add the publisher.)
+2. Add `.github/workflows/publish-notification-rules.yml`, triggered on tags `notification-rules-v*`, with
+   `permissions: { id-token: write, contents: read }`. Steps: checkout, `actions/setup-node` with
+   `registry-url: https://registry.npmjs.org`, `npm ci`, `npm test`, `npm run build`, `npm publish --provenance
+   --access public`, all with `working-directory: packages/notification-rules`. Use an npm version that supports
+   trusted publishing (check the npm documentation for the minimum).
+3. Package changes: set `"private": false`, add a `build` script (`tsc -p tsconfig.build.json` to `dist/`, CommonJS
+   and `.d.ts`), `"main": "dist/index.js"`, `"types": "dist/index.d.ts"`, `"files": ["dist"]`.
+
+The apps keep using the vendored copy until a later phase switches them to the published version; do not do both at
 once.
 
 ## Tests to write

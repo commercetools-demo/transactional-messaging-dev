@@ -60,8 +60,11 @@ The public connector in Connect points at `commercetools/transactional-messaging
 
 1. Tag the dev fork: `git tag -a v3.0.0-dev.1 -m "rules" && git push origin v3.0.0-dev.1`.
 2. Create a **separate** staged connector from `https://github.com/commercetools-demo/transactional-messaging-dev`
-   with key `transactional-messaging-dev`, and publish it privately to the development Project (follow the
-   `presales:connect-deploy-preflight` skill; run `npm run preflight` first).
+   with key `transactional-messaging-dev`, and publish it privately to the development Project. Run
+   `npm run preflight` first: Connect's validation takes about ten minutes, and its security scan fails on any
+   critical advisory, including in development dependencies (`npm run audit` checks the same threshold). If a
+   validation step fails, the reason is in the connector's reports in the Merchant Center (Connect → your
+   staged connector), not in the CLI output.
 3. Deploy it to a development Project that does **not** also run the public connector (both would send every
    message: they share the Subscription key).
 4. Run the acceptance criteria of phases 0–5 against it, with real SendGrid or Resend and Twilio test
@@ -69,9 +72,9 @@ The public connector in Connect points at `commercetools/transactional-messaging
 
 ## Step 6: sync to the public repository
 
-Follow [Syncing to the public repository](./README.md#syncing-to-the-public-repository): branch, delete
-`docs/plans/`, run the labs publish gate, open a pull request against `commercetools/transactional-messaging`
-with `behnamt` as reviewer. After it is merged there, tag `v3.0.0` on the public repository and update and
+Follow [Syncing to the public repository](./README.md#syncing-to-the-public-repository) exactly: one new commit on
+top of the public `main` with the dev tree minus `docs/plans/` (never a branch of the dev history), run the labs
+publish gate, and open a pull request against `commercetools/transactional-messaging` with `behnamt` as reviewer. After it is merged there, tag `v3.0.0` on the public repository and update and
 publish the public connector.
 
 ## Acceptance criteria
