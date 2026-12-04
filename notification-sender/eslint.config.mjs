@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default defineConfig(
-  { ignores: ['build/**', 'coverage/**'] },
+  { ignores: ['build/**', 'coverage/**', 'src/rules-engine/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

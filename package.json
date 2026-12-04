@@ -16,11 +16,11 @@
     "node": "^22.23.4 || ^24.22.1"
   },
   "scripts": {
-    "install:apps": "npm --prefix notification-sender install && npm --prefix notification-manager install",
+    "install:apps": "npm --prefix packages/notification-rules install && npm --prefix notification-sender install && npm --prefix notification-manager install",
     "build": "npm --prefix notification-sender run build && npm --prefix notification-manager run build",
-    "typecheck": "npm --prefix notification-sender run typecheck && npm --prefix notification-manager run typecheck --if-present",
-    "lint": "npm --prefix notification-sender run lint && npm --prefix notification-manager run lint --if-present",
-    "test": "npm --prefix notification-sender test && npm --prefix notification-manager test --if-present",
+    "typecheck": "npm --prefix packages/notification-rules run typecheck && npm --prefix notification-sender run typecheck && npm --prefix notification-manager run typecheck --if-present",
+    "lint": "npm --prefix packages/notification-rules run lint && npm --prefix notification-sender run lint && npm --prefix notification-manager run lint --if-present",
+    "test": "npm --prefix packages/notification-rules test && npm --prefix notification-sender test && npm --prefix notification-manager test --if-present",
     "audit": "for d in notification-sender notification-manager; do (cd $d && npm audit --audit-level=critical) || exit 1; done",
     "simulate:connect": "bash tools/simulate-connect-build.sh notification-sender notification-manager",
     "preflight": "npm run check:shared && npm run typecheck && npm test && npm run audit && npm run simulate:connect",

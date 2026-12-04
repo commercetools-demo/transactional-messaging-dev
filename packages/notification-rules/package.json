@@ -1,0 +1,25 @@
+{
+  "name": "@commercetools-labs/notification-rules",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Message catalog, rule schema and condition evaluator for transactional-messaging.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "jest --config jest.config.cjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@commercetools/platform-sdk": "^9.8.0",
+    "@eslint/js": "^10.0.1",
+    "@tsconfig/node24": "^24.0.6",
+    "@types/jest": "^30.0.0",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0"
+  }
+}
