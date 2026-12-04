@@ -1,0 +1,14 @@
+query GetSubscription($key: String!) {
+  subscription(key: $key) {
+    id
+    key
+    version
+    messages {
+      resourceTypeId
+      types
+    }
+    destination {
+      type
+    }
+  }
+}

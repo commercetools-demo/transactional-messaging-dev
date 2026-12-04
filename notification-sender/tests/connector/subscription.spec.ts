@@ -1,5 +1,9 @@
 import { ensureSubscription, deleteSubscription, SUBSCRIPTION_KEY } from '../../src/connector/subscription';
 
+const MESSAGES = [
+  { resourceTypeId: 'order', types: ['OrderCreated'] },
+  { resourceTypeId: 'customer-password-token', types: ['CustomerPasswordTokenCreated'] },
+];
 const destination = { type: 'GoogleCloudPubSub', topic: 't', projectId: 'p' } as const;
 
 type Draft = {
@@ -25,7 +29,7 @@ const makeApiRoot = (existing?: { version: number }) => {
 describe('ensureSubscription', () => {
   it('creates the subscription when none exists', async () => {
     const { apiRoot, subscriptions } = makeApiRoot();
-    await expect(ensureSubscription(apiRoot, destination)).resolves.toBe('created');
+    await expect(ensureSubscription(apiRoot, destination, MESSAGES)).resolves.toBe('created');
     const body = firstCallBody(subscriptions.post);
     expect(body.key).toBe(SUBSCRIPTION_KEY);
     expect(body.destination).toEqual(destination);
@@ -33,19 +37,17 @@ describe('ensureSubscription', () => {
 
   it('updates destination and messages in place when it exists, never deleting first', async () => {
     const { apiRoot, subscriptions } = makeApiRoot({ version: 4 });
-    await expect(ensureSubscription(apiRoot, destination)).resolves.toBe('updated');
+    await expect(ensureSubscription(apiRoot, destination, MESSAGES)).resolves.toBe('updated');
     expect(subscriptions.post).not.toHaveBeenCalled();
     const actions = (subscriptions.withKey.mock.results[0].value.post.mock.calls[0] as [{ body: { version: number; actions: { action: string }[] } }])[0].body;
     expect(actions.version).toBe(4);
-    expect(actions.actions.map((a) => a.action)).toEqual([
-      'changeDestination',
-      'setMessages',
-    ]);
+    expect(actions.actions.map((a) => a.action)).toEqual(['changeDestination', 'setMessages']);
+    expect(actions.actions[1]).toEqual({ action: 'setMessages', messages: MESSAGES });
   });
 
-  it('registers the customer-password-token resource type for password reset messages', async () => {
+  it('sends exactly the messages it is given, including the customer-password-token resource', async () => {
     const { apiRoot, subscriptions } = makeApiRoot();
-    await ensureSubscription(apiRoot, destination);
+    await ensureSubscription(apiRoot, destination, MESSAGES);
     const messages = firstCallBody(subscriptions.post).messages;
     expect(messages).toContainEqual({
       resourceTypeId: 'customer-password-token',
