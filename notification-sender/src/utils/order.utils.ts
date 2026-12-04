@@ -1,16 +1,9 @@
+import type { Customer, Order } from '@commercetools/platform-sdk';
 import { getCustomerById } from '../ctp/customer';
-import CustomError from '../errors/custom.error';
-import { HTTP_STATUS_BAD_REQUEST } from '../constants/http-status.constants';
-import { Order } from '@commercetools/platform-sdk';
 
-export const getCustomerFromOrder = async (order: Order) => {
-  if (order.customerId) {
-    return await getCustomerById(order.customerId);
-  } else if (!order.customerEmail) {
-    throw new CustomError(
-      HTTP_STATUS_BAD_REQUEST,
-      `Unable to either get customer or email from order`
-    );
-  }
-  return undefined;
-};
+/**
+ * The order's customer account, if it has one. Guest orders return undefined; a missing email is not an
+ * error here, because the dispatcher skips each channel that has no recipient.
+ */
+export const getCustomerFromOrder = async (order: Order): Promise<Customer | undefined> =>
+  order.customerId ? getCustomerById(order.customerId) : undefined;
