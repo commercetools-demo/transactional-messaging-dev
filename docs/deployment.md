@@ -64,4 +64,24 @@ Connect grants the notification-sender these scopes through `inheritAs.apiClient
 | `view_project_settings` | Read the project languages, for localized text. |
 | `manage_subscriptions` | Create and update the Subscription during deployment. |
 
-The Merchant Center custom application uses `view_key_value_documents` and `manage_key_value_documents`, so merchants with the Manage permission can edit templates, mappings and translations.
+The Merchant Center custom application uses these scopes:
+
+| Scope | Why |
+|---|---|
+| `view_key_value_documents` | View permission: read templates, mappings, rules and settings. |
+| `manage_key_value_documents` | Manage permission: edit them. |
+| `view_states` | Show the Project's order States (by name) when building rule conditions. Added in version 3. |
+| `manage_subscriptions` | Manage permission: apply the Listening settings to the Subscription. |
+
+Merchants with the Manage permission can edit templates, mappings, rules and translations.
+
+## Settings Custom Objects
+
+Version 3 stores settings in the container `transactional-messaging-settings`:
+
+| Key | What |
+|---|---|
+| `listening` | The message types the connector listens to. Not created by the deployment: until someone saves Merchant Center → Listening, the deployment uses the version 2 list. After that, **Listening is the source of truth**: each deployment applies the stored list to the Subscription. |
+| `routing` | `mode`: `mappings` (default, also when absent) or `rules`. |
+
+Rules are in the container `notification-rules`.

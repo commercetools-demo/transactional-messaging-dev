@@ -33,6 +33,20 @@ A set has one group of texts per **message type**, the commercetools message tha
 
 Each text has a **variable name** and a translation per language. A text named `trackingIntro` in the `OrderCreated` group is available to order confirmation templates as `{{messages.trackingIntro}}`, and appears in the editor's variable list. The connector picks the customer's or order's language and falls back to the other project languages. Changes apply to the next message, without a deployment. Renaming or deleting a text does not change templates that use it; the variable then renders empty.
 
+## Data profiles
+
+A template belongs to a *data profile*, which says which variables it receives (see [Variables](#variables)). The six
+notifications above are profiles. Two more are generic and exist for rules ([Rules](./rules.md)):
+
+| Profile | Variables | Fits |
+|---|---|---|
+| Any order message | the order confirmation variables, plus `messageType` | every order message type |
+| Any customer message | the customer variables, plus `messageType` | every customer message type |
+
+A rule can use a template when every message type of its trigger produces the template's profile, or when the template
+uses the generic profile of the trigger's resource. The Templates form cannot create templates for the generic
+profiles yet; create a template for a notification and use it in a rule, or write the Custom Object directly.
+
 ## Variables
 
 Every template receives the variables below, plus its translations as `{{messages.<name>}}`.

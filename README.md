@@ -19,11 +19,13 @@ flowchart LR
       templates["notification-templates<br/>email HTML and MJML, SMS text"]
       parts["notification-template-parts<br/>reusable MJML blocks"]
       mappings["notification-mappings<br/>template per notification and channel"]
+      rules["notification-rules<br/>conditions and templates"]
+      settings["transactional-messaging-settings<br/>listening, routing mode"]
       translations["localizations<br/>translated texts"]
     end
   end
 
-  manager["Merchant Center app<br/>notification-manager<br/>Templates, Mappings, Localizations"]
+  manager["Merchant Center app<br/>notification-manager<br/>Rules, Listening, Templates, Mappings, Localizations"]
   sender["Connect event app<br/>notification-sender<br/>re-fetch, fill in, send"]
   sendgrid["SendGrid"]
   resend["Resend"]
@@ -31,9 +33,9 @@ flowchart LR
   customer(("Customer"))
 
   resources -- "Messages" --> subscription --> sender
-  manager -- "writes" --> templates & parts & mappings & translations
+  manager -- "writes" --> templates & parts & mappings & rules & settings & translations
   parts -. "copied in on save" .-> templates
-  sender -- "reads" --> mappings & templates & translations
+  sender -- "reads" --> mappings & rules & settings & templates & translations
   sender -- "re-fetches" --> resources
   sender -- "email, one of" --> sendgrid & resend
   sender -- "SMS" --> twilio
@@ -46,7 +48,7 @@ Templates live in your Project, not with the email provider, so switching betwee
 
 ## What it sends
 
-Each notification is triggered by the commercetools messages below. Subscriptions deliver these at least once and without ordering.
+By default, each notification is triggered by the commercetools messages below. With [rules](./docs/rules.md) you choose the message types, the conditions and the template yourself. Subscriptions deliver these at least once and without ordering.
 
 | Notification | Triggered by | Sent to |
 |---|---|---|
@@ -57,7 +59,7 @@ Each notification is triggered by the commercetools messages below. Subscription
 | Shipping update | `OrderShipmentStateChanged` | the customer |
 | Return / refund | `ReturnInfoAdded`, `ReturnInfoSet` | the customer |
 
-**Order status and shipping updates are sent on every state transition.** There is no per-state filter. If you only want some transitions, switch off the mapping for that notification in the Merchant Center, or extend the connector.
+**In mappings mode, order status and shipping updates are sent on every state transition.** To send only some transitions, use a rule with a condition on the previous and new state.
 
 SMS is billed by Twilio per segment. The Merchant Center shows an estimate of the segments for each message.
 
@@ -66,6 +68,7 @@ SMS is billed by Twilio per segment. The Merchant Center shows an estimate of th
 | Topic | Document | What's in it |
 |---|---|---|
 | Deployment | [docs/deployment.md](./docs/deployment.md) | Prerequisites, installing with Connect, every configuration key, API scopes |
+| Rules | [docs/rules.md](./docs/rules.md) | Conditions, fields, operators, examples, troubleshooting |
 | Templates and translations | [docs/templates.md](./docs/templates.md) | Templates, parts, mappings, translations, template variables, SMS consent |
 | Operations | [docs/operations.md](./docs/operations.md) | Delivery and retry behaviour, logs, failed messages, resending |
 | Upgrading | [docs/upgrading.md](./docs/upgrading.md) | Breaking changes and what to do before deploying a new version |

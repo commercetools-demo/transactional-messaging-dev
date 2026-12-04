@@ -20,6 +20,6 @@ Run `commercetools connect validate` before a release. It needs Docker.
 
 ## Shared code
 
-Some files are used by both applications: the email and SMS renderers, the notification keys, and the template and mapping schemas. They are edited in `notification-sender/src` only and copied into `notification-manager/src/shared` by `npm run sync:shared`; `npm run check:shared` fails when a copy is out of date.
+Some files are used by both applications: the email and SMS renderers, the notification keys, and the template and mapping schemas. The rules engine (`packages/notification-rules`) and the condition builder (`packages/rule-builder`) are packages that are copied into the apps the same way. Run `npm run gen:docs` after changing the field catalog or operators; `npm run check:docs` fails when the tables in `docs/rules.md` are stale. The renderers and schemas are edited in `notification-sender/src` only and copied into `notification-manager/src/shared` by `npm run sync:shared`; `npm run check:shared` fails when a copy is out of date.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for the coding rules and the checks a pull request must pass.

@@ -1,6 +1,6 @@
 {
   "name": "@commercetools-labs/transactional-messaging",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "[labs] Send commercetools order and account notifications by email (SendGrid or Resend) and SMS (Twilio), with templates and translations managed in the Merchant Center.",
   "license": "MIT",
   "private": true,
@@ -23,8 +23,10 @@
     "test": "node --test tools/sync-shared.test.mjs && npm --prefix packages/notification-rules test && npm --prefix packages/rule-builder test && npm --prefix notification-sender test && npm --prefix notification-manager test --if-present",
     "audit": "for d in notification-sender notification-manager; do (cd $d && npm audit --audit-level=critical) || exit 1; done",
     "simulate:connect": "bash tools/simulate-connect-build.sh notification-sender notification-manager",
-    "preflight": "npm run check:shared && npm run typecheck && npm test && npm run audit && npm run simulate:connect",
+    "preflight": "npm run check:shared && npm run check:docs && npm run typecheck && npm test && npm run audit && npm run simulate:connect",
     "sync:shared": "node tools/sync-shared.mjs",
-    "check:shared": "node tools/sync-shared.mjs --check"
+    "check:shared": "node tools/sync-shared.mjs --check",
+    "check:docs": "node tools/gen-rule-docs.mjs --check",
+    "gen:docs": "node tools/gen-rule-docs.mjs"
   }
 }
