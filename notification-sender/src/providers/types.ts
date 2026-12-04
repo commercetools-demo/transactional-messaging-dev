@@ -1,4 +1,4 @@
-import type { NotificationKey } from '../notifications/keys';
+import type { DataProfile } from '../rules-engine/catalog/data-profiles';
 
 export type FailureKind = 'transient' | 'permanent';
 
@@ -16,7 +16,7 @@ export class DeliveryError extends Error {
 }
 
 /** Identifiers only. This object is logged. */
-export type Correlation = { messageId: string; resourceId: string; notification: NotificationKey };
+export type Correlation = { messageId: string; resourceId: string; notification: DataProfile };
 
 /** A rendered email. The connector fills in the template itself, so every provider sends finished HTML. */
 export interface EmailProvider {

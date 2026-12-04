@@ -5,6 +5,7 @@ import { useIsAuthorized } from '@commercetools-frontend/permissions';
 import { Alert, LoadingSpinner, Stack } from '@commercetools/nimbus';
 import { PERMISSIONS } from '../../constants';
 import { useLocalizations } from '../../hooks/use-localizations';
+import { isNotificationKey } from '../../shared/notifications/keys';
 import messages from './messages';
 import TemplateForm from './template-form';
 import type { TemplateFormValues } from './template-helpers';
@@ -48,7 +49,10 @@ const TemplateEdit: FC<Props> = ({ library, loading, onClose }) => {
   const initialValues: TemplateFormValues = {
     name: template.name,
     channel: template.channel,
-    notification: template.notification,
+    // Templates for the generic order-event / customer-event profiles are authored in the rules UI (phase 5).
+    notification: isNotificationKey(template.notification)
+      ? template.notification
+      : '',
     subject: template.channel === 'email' ? template.subject : '',
     content: template.channel === 'email' ? template.mjml : template.text,
   };

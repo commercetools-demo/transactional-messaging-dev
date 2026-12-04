@@ -1,5 +1,8 @@
-// Shared with the Merchant Center app (see tools/sync-shared.mjs). Keep the only import below.
-import { type NotificationKey, isNotificationKey } from '../notifications/keys';
+// Shared with the Merchant Center app (see tools/sync-shared.mjs). Imports only from ../rules-engine (copied beside it).
+import { type DataProfile, isDataProfile } from '../rules-engine/catalog/data-profiles';
+import { TEMPLATE_KEY_PATTERN } from '../rules-engine/rules/rule';
+
+export { TEMPLATE_KEY_PATTERN };
 
 /**
  * Templates live in the Project as Custom Objects, so any email provider can send them. The Merchant Center
@@ -7,14 +10,12 @@ import { type NotificationKey, isNotificationKey } from '../notifications/keys';
  */
 export const TEMPLATES_CONTAINER = 'notification-templates';
 
-/** Custom Object key rules. The Merchant Center generates keys, so they never come from a name. */
-export const TEMPLATE_KEY_PATTERN = /^[-_~.a-zA-Z0-9]{2,256}$/;
-
 export type EmailTemplate = {
   schemaVersion: 1;
   channel: 'email';
   name: string;
-  notification: NotificationKey;
+  /** The data profile the template is written for: decides which variables it can use and where it can be sent. */
+  notification: DataProfile;
   /** Handlebars, rendered without HTML escaping. */
   subject: string;
   /** The source the author edits. Parts are kept as mj-include tags. */
@@ -27,7 +28,8 @@ export type SmsTemplate = {
   schemaVersion: 1;
   channel: 'sms';
   name: string;
-  notification: NotificationKey;
+  /** The data profile the template is written for: decides which variables it can use and where it can be sent. */
+  notification: DataProfile;
   /** Handlebars, rendered as plain text. */
   text: string;
 };
@@ -43,7 +45,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 export const parseNotificationTemplate = (value: unknown): NotificationTemplate | undefined => {
   if (!isRecord(value) || value.schemaVersion !== 1) return undefined;
   const { channel, name, notification } = value;
-  if (!isText(name) || !isNotificationKey(notification)) return undefined;
+  if (!isText(name) || !isDataProfile(notification)) return undefined;
   if (channel === 'email') {
     const { subject, mjml, html } = value;
     if (!isText(subject) || !isText(mjml) || !isText(html)) return undefined;

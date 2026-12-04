@@ -22,7 +22,8 @@ import {
   Text,
 } from '@commercetools/nimbus';
 import { Add } from '@commercetools/nimbus-icons';
-import type { NotificationKey } from '../../shared/notifications/keys';
+import { isNotificationKey } from '../../shared/notifications/keys';
+import type { DataProfile } from '../../shared/rules-engine/catalog/data-profiles';
 import { MAPPINGS_CONTAINER } from '../../shared/mappings/notification-mapping';
 import { PERMISSIONS, TEMPLATE_PARTS_CONTAINER } from '../../constants';
 import { getErrorMessage } from '../../helpers';
@@ -49,7 +50,7 @@ type Row = {
   id: string;
   name: string;
   channel: TemplateKind;
-  notification: NotificationKey;
+  notification: DataProfile;
   updatedAt: string;
   /** The template's Custom Object key; for a part, the part key. */
   key: string;
@@ -203,7 +204,9 @@ const TemplateList: FC = () => {
       id: 'notification',
       header: intl.formatMessage(messages.columnNotification),
       accessor: (row) =>
-        intl.formatMessage(NOTIFICATION_LABELS[row.notification]),
+        isNotificationKey(row.notification)
+          ? intl.formatMessage(NOTIFICATION_LABELS[row.notification])
+          : row.notification,
     },
     {
       id: 'updatedAt',

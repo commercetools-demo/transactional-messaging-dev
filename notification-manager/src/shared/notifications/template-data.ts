@@ -193,6 +193,25 @@ export const buildOrderConfirmationData = ({
   };
 };
 
+/**
+ * Variables every order message has: today's order confirmation data, plus the message type. A template for the
+ * generic `order-event` profile can be sent for any order message because of this.
+ */
+export const buildOrderEventData = ({ messageType, ...input }: OrderInput & { messageType: string }): BuiltData => {
+  const built = buildOrderConfirmationData(input);
+  return { locale: built.locale, templateData: { ...built.templateData, messageType } };
+};
+
+/** Variables every customer message has. */
+export const buildCustomerEventData = ({
+  customer,
+  defaultLocale,
+  messageType,
+}: Shared & { customer: Customer; messageType: string }): BuiltData => {
+  const locale = findLocale(customer, undefined, defaultLocale);
+  return { locale, templateData: { ...mapCustomerDefaults(customer, locale), messageType } };
+};
+
 export const buildOrderStateChangeData = ({
   order,
   customer,
