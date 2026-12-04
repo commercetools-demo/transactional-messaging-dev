@@ -34,7 +34,7 @@ const config = {
     },
   },
   oAuthScopes: {
-    view: ['view_key_value_documents'],
+    view: ['view_key_value_documents', 'view_states'],
     manage: ['manage_key_value_documents', 'manage_subscriptions'],
   },
   headers: {
@@ -52,6 +52,12 @@ const config = {
     permissions: [PERMISSIONS.View],
   },
   submenuLinks: [
+    {
+      uriPath: 'rules',
+      defaultLabel: 'Rules',
+      labelAllLocales: [],
+      permissions: [PERMISSIONS.View],
+    },
     {
       uriPath: 'templates',
       defaultLabel: 'Templates',

@@ -1,5 +1,6 @@
 import { Redirect, Route, Switch, useRouteMatch } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import RuleList from './components/rules/rule-list';
 import MappingList from './components/mappings/mapping-list';
 import TemplateList from './components/templates/template-list';
 import ListeningPage from './components/listening/listening-page';
@@ -16,6 +17,7 @@ const ApplicationRoutes = (_props: ApplicationRoutesProps) => {
   const match = useRouteMatch();
   return (
     <Switch>
+      <Route path={`${match.path}/rules`} component={RuleList} />
       <Route path={`${match.path}/templates`} component={TemplateList} />
       <Route path={`${match.path}/mappings`} component={MappingList} />
       <Route path={`${match.path}/listening`} component={ListeningPage} />
@@ -23,7 +25,7 @@ const ApplicationRoutes = (_props: ApplicationRoutesProps) => {
         path={`${match.path}/localizations`}
         component={LocalizationList}
       />
-      <Redirect to={`${match.url}/templates`} />
+      <Redirect to={`${match.url}/rules`} />
     </Switch>
   );
 };

@@ -1,0 +1,12 @@
+query GetOrderStates($where: String, $limit: Int) {
+  states(where: $where, limit: $limit) {
+    results {
+      id
+      key
+      nameAllLocales {
+        locale
+        value
+      }
+    }
+  }
+}
